@@ -1,0 +1,32 @@
+name: pendant-prod
+services:
+  api:
+    networks: [mail]
+    environment:
+      SMTP_HOST: ${SMTP_HOST:?provide SMTP host}
+      SMTP_USER: ${SMTP_USER:?provide SMTP login}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?provide SMTP password}
+      MAIL_FROM: ${MAIL_FROM:?provide verified sender}
+      TRUST_PROXY: "1"
+  proxy:
+    image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
+    networks: [edge, private]
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?configure production DNS}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: {condition: service_healthy}
+    mem_limit: 128m
+    restart: unless-stopped
+networks:
+  edge:
+  mail:
+volumes:
+  caddy_data:
+  caddy_config:

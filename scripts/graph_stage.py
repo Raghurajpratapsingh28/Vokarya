@@ -1,0 +1,97 @@
+"""Prepare a reviewed Graphify input tree without traversing the repository."""
+
+import re
+import tempfile
+from pathlib import Path
+
+FILES = """
+AGENTS.md
+README.md
+api/src/app.ts
+api/src/config.ts
+api/src/server.ts
+api/src/auth/test-mail.ts
+api/src/auth/identity.ts
+api/src/db/client.ts
+api/src/db/owner.ts
+api/src/routes.ts
+api/src/errors.ts
+api/src/account/repository.ts
+api/src/devices/repository.ts
+api/integration/security.test.ts
+contracts/schema.ts
+prisma.config.ts
+prisma/schema.prisma
+db/migrations/002_identity.sql
+db/migrations/003_memory.sql
+db/migrations/004_binding_epoch.sql
+scripts/contracts.mjs
+scripts/integration.py
+api/src/health/routes.ts
+api/test/backend.test.ts
+worker/worker.py
+worker/tests/test_worker.py
+contracts/health.json
+db/migrations/001_jobs.sql
+db/test.sql
+db/migrate.sh
+scripts/compose-check.sh
+scripts/deploy.sh
+scripts/dev.sh
+scripts/setup.mjs
+scripts/smoke.mjs
+scripts/graph_stage.py
+docs/PRD.md
+docs/ARCHITECTURE.md
+docs/API.md
+docs/DATABASE.md
+docs/DEVELOPMENT.md
+docs/DEPLOYMENT.md
+docs/PROGRESS.md
+docs/SECURITY.md
+docs/TESTING.md
+docs/adr/001-stack.md
+docs/adr/002-auth.md
+docs/adr/003-storage.md
+docs/adr/004-queue.md
+docs/adr/005-transcription.md
+docs/adr/006-ai.md
+docs/adr/007-prisma.md
+docs/adr/008-device-proof.md
+docs/runbooks/startup.md
+docs/runbooks/health.md
+docs/runbooks/backup-restore.md
+docs/runbooks/failures.md
+docs/runbooks/rollback.md
+docs/runbooks/troubleshooting.md
+""".split()
+
+
+def stage() -> Path:
+    root = Path(__file__).resolve().parents[1]
+    dest = Path(tempfile.mkdtemp(prefix="pendant-graph-"))
+    for name in FILES:
+        source = root / name
+        if (
+            not source.is_file()
+            or source.resolve() != source
+            or not source.is_relative_to(root)
+            or source.suffix
+            not in {".md", ".ts", ".py", ".sh", ".json", ".mjs", ".sql", ".prisma"}
+        ):
+            raise ValueError(f"Unsafe Graphify input: {name}")
+        text = source.read_text(encoding="utf-8")
+        if re.search(
+            r"-----BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9_-]{20,}|"
+            r"(?i:password|api_key|secret)=[A-Za-z0-9_-]{16,}",
+            text,
+        ):
+            raise ValueError(f"Review sensitive content in {name}")
+        target = dest / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    return dest
+
+
+if __name__ == "__main__":
+    print(stage())

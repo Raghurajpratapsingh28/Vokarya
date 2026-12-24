@@ -1,0 +1,408 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model accounts {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                  String    @db.Uuid
+  provider_id              String
+  account_id               String
+  access_token             String?
+  refresh_token            String?
+  id_token                 String?
+  scope                    String?
+  password                 String?
+  access_token_expires_at  DateTime? @db.Timestamptz(6)
+  refresh_token_expires_at DateTime? @db.Timestamptz(6)
+  created_at               DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime  @default(now()) @db.Timestamptz(6)
+  users                    users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([provider_id, account_id])
+  @@index([user_id], map: "accounts_owner")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ai_extractions {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id           String        @db.Uuid
+  conversation_id   String        @db.Uuid
+  input_version     Int
+  model             String
+  prompt_version    String
+  status            String
+  structured_result Json?
+  token_usage       Json?
+  created_at        DateTime      @default(now()) @db.Timestamptz(6)
+  conversations     conversations @relation(fields: [user_id, conversation_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  tasks             tasks[]
+
+  @@unique([conversation_id, input_version, model, prompt_version])
+  @@unique([user_id, id])
+}
+
+model conversation_recordings {
+  user_id         String        @db.Uuid
+  conversation_id String        @db.Uuid
+  recording_id    String        @db.Uuid
+  conversations   conversations @relation(fields: [user_id, conversation_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  recordings      recordings    @relation(fields: [user_id, recording_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([conversation_id, recording_id])
+  @@index([recording_id], map: "conversation_source")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model conversations {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String                    @db.Uuid
+  title                   String
+  starts_at               DateTime                  @db.Timestamptz(6)
+  ends_at                 DateTime?                 @db.Timestamptz(6)
+  status                  String
+  revision                Int                       @default(1)
+  ai_extractions          ai_extractions[]
+  conversation_recordings conversation_recordings[]
+  users                   users                     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  important_points        important_points[]
+  jobs                    jobs[]
+
+  @@unique([user_id, id])
+  @@index([user_id, starts_at, id], map: "conversations_timeline")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model daily_journals {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String    @db.Uuid
+  local_date       DateTime  @db.Date
+  timezone         String
+  content          Json      @default("{}")
+  version          Int       @default(1)
+  edited_at        DateTime? @db.Timestamptz(6)
+  processing_state String
+  users            users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, local_date])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model deletion_requests {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id            String?   @unique @db.Uuid
+  status             String    @default("pending")
+  requested_at       DateTime  @default(now()) @db.Timestamptz(6)
+  completed_at       DateTime? @db.Timestamptz(6)
+  backup_purge_after DateTime? @db.Timestamptz(6)
+  error_code         String?
+  revision           Int       @default(1)
+  users              users?    @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model devices {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String        @unique(map: "one_active_pendant", where: raw("(state = 'paired'::text)")) @db.Uuid
+  hardware_id         String        @unique(map: "reserved_hardware", where: raw("(state <> 'unpaired'::text)")) @db.Uuid
+  name                String
+  state               String        @default("paired")
+  paired_at           DateTime      @default(now()) @db.Timestamptz(6)
+  revoked_at          DateTime?     @db.Timestamptz(6)
+  unpaired_at         DateTime?     @db.Timestamptz(6)
+  last_seen_at        DateTime?     @db.Timestamptz(6)
+  last_sync_at        DateTime?     @db.Timestamptz(6)
+  firmware_version    String?
+  battery_percent     Int?
+  free_bytes          BigInt?
+  reported_recording  String?
+  reported_connection String?
+  revision            Int           @default(1)
+  hardware_keys       hardware_keys @relation(fields: [hardware_id], references: [hardware_id], onDelete: NoAction, onUpdate: NoAction)
+  users               users         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  recordings          recordings[]
+
+  @@unique([user_id, id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model export_requests {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String    @unique(map: "one_pending_export", where: raw("(status = ANY (ARRAY['pending'::text, 'running'::text]))")) @db.Uuid
+  status      String    @default("pending")
+  storage_key String?   @unique
+  expires_at  DateTime? @db.Timestamptz(6)
+  error_code  String?
+  revision    Int       @default(1)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime  @default(now()) @db.Timestamptz(6)
+  users       users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, id], map: "exports_owner")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model hardware_keys {
+  hardware_id        String               @id @db.Uuid
+  public_key         Bytes                @unique
+  disabled_at        DateTime?            @db.Timestamptz(6)
+  binding_epoch      Int                  @default(0)
+  devices            devices?
+  pairing_challenges pairing_challenges[]
+}
+
+model important_points {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String              @db.Uuid
+  conversation_id     String              @db.Uuid
+  local_date          DateTime            @db.Date
+  text                String
+  source_segment_id   String              @db.Uuid
+  bookmarked          Boolean             @default(false)
+  revision            Int                 @default(1)
+  conversations       conversations       @relation(fields: [user_id, conversation_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  transcript_segments transcript_segments @relation(fields: [user_id, source_segment_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, local_date], map: "points_day")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model jobs {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id         String         @db.Uuid
+  type            String
+  target_id       String         @db.Uuid
+  idempotency_key String
+  status          String         @default("queued")
+  attempts        Int            @default(0)
+  next_run_at     DateTime       @default(now()) @db.Timestamptz(6)
+  lease_until     DateTime?      @db.Timestamptz(6)
+  error_code      String?
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  revision        Int            @default(1)
+  recording_id    String?        @default(dbgenerated("\nCASE\n    WHEN (type = 'transcribe'::text) THEN target_id\n    ELSE NULL::uuid\nEND")) @db.Uuid
+  conversation_id String?        @default(dbgenerated("\nCASE\n    WHEN (type = 'extract'::text) THEN target_id\n    ELSE NULL::uuid\nEND")) @db.Uuid
+  conversations   conversations? @relation(fields: [user_id, conversation_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction, map: "jobs_conversation")
+  users           users          @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "jobs_owner")
+  recordings      recordings?    @relation(fields: [user_id, recording_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction, map: "jobs_recording")
+
+  @@unique([user_id, type, idempotency_key])
+  @@index([lease_until], map: "jobs_expired", where: raw("(status = 'running'::text)"))
+  @@index([next_run_at, id], map: "jobs_runnable", where: raw("(status = 'queued'::text)"))
+  @@index([user_id, target_id], map: "jobs_target")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model otp_limits {
+  bucket       String   @id
+  window_start DateTime @db.Timestamptz(6)
+  last_sent    DateTime @db.Timestamptz(6)
+  deliveries   Int
+
+  @@index([last_sent], map: "otp_limits_expiry")
+}
+
+model pairing_challenges {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String        @db.Uuid
+  session_id    String        @db.Uuid
+  hardware_id   String        @db.Uuid
+  nonce         String        @unique
+  issued_at     DateTime      @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  expires_at    DateTime      @db.Timestamptz(6)
+  binding_epoch Int           @default(0)
+  hardware_keys hardware_keys @relation(fields: [hardware_id], references: [hardware_id], onDelete: NoAction, onUpdate: NoAction)
+  sessions      sessions      @relation(fields: [user_id, session_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, hardware_id])
+  @@index([expires_at], map: "pairing_expiry")
+  @@index([hardware_id], map: "pairing_hardware")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model recordings {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String                    @db.Uuid
+  device_id               String                    @db.Uuid
+  clip_id                 String
+  sequence                BigInt
+  capture_start_at        DateTime                  @db.Timestamptz(6)
+  capture_timezone        String
+  local_date              DateTime                  @db.Date
+  duration_ms             Int
+  codec                   String
+  size_bytes              BigInt
+  checksum                String
+  storage_key             String                    @unique
+  status                  String                    @default("stored")
+  revision                Int                       @default(1)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  deleted_at              DateTime?                 @db.Timestamptz(6)
+  conversation_recordings conversation_recordings[]
+  jobs                    jobs[]
+  devices                 devices                   @relation(fields: [user_id, device_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  users                   users                     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transcripts             transcripts[]
+
+  @@unique([device_id, clip_id])
+  @@unique([user_id, id])
+  @@index([user_id, local_date], map: "recordings_day")
+  @@index([user_id, capture_start_at, id], map: "recordings_timeline")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reminders {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String   @db.Uuid
+  task_id      String   @db.Uuid
+  scheduled_at DateTime @db.Timestamptz(6)
+  status       String
+  dedupe_key   String
+  revision     Int      @default(1)
+  tasks        tasks    @relation(fields: [user_id, task_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([task_id, scheduled_at])
+  @@unique([user_id, dedupe_key])
+  @@index([scheduled_at], map: "reminders_due", where: raw("(status = 'scheduled'::text)"))
+}
+
+model schema_migrations {
+  version    String   @id
+  checksum   String
+  applied_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model sessions {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id            String               @db.Uuid
+  token              String               @unique
+  expires_at         DateTime             @db.Timestamptz(6)
+  ip_address         String?
+  user_agent         String?
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  pairing_challenges pairing_challenges[]
+  users              users                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, id])
+  @@index([expires_at], map: "sessions_expiry")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tasks {
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String               @db.Uuid
+  title               String
+  description         String?
+  owner               String               @default("unknown")
+  due_at              DateTime?            @db.Timestamptz(6)
+  due_local_date      DateTime?            @db.Date
+  timezone            String?
+  timing_uncertainty  String?
+  original_timing     String?
+  priority            String               @default("normal")
+  status              String
+  source_segment_id   String?              @db.Uuid
+  extraction_id       String?              @db.Uuid
+  evidence_key        String?
+  revision            Int                  @default(1)
+  created_at          DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime             @default(now()) @db.Timestamptz(6)
+  reminders           reminders[]
+  ai_extractions      ai_extractions?      @relation(fields: [user_id, extraction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction)
+  users               users                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transcript_segments transcript_segments? @relation(fields: [user_id, source_segment_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([user_id, evidence_key])
+  @@unique([user_id, id])
+  @@index([user_id, status, due_local_date, id], map: "tasks_due")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model transcript_segments {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String             @db.Uuid
+  transcript_id    String             @db.Uuid
+  start_offset_ms  Int
+  end_offset_ms    Int
+  text             String
+  speaker_label    String?
+  revision         Int                @default(1)
+  important_points important_points[]
+  tasks            tasks[]
+  transcripts      transcripts        @relation(fields: [user_id, transcript_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, id])
+  @@index([transcript_id, start_offset_ms], map: "segments_order")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model transcripts {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String                @db.Uuid
+  recording_id        String                @db.Uuid
+  model_version       String
+  language            String
+  status              String
+  version             Int                   @default(1)
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  transcript_segments transcript_segments[]
+  recordings          recordings            @relation(fields: [user_id, recording_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([recording_id, version])
+  @@unique([user_id, id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model user_settings {
+  user_id                   String   @id @db.Uuid
+  timezone                  String   @default("Asia/Kolkata")
+  language                  String   @default("auto")
+  recording_acknowledged    Boolean  @default(false)
+  external_ai_opt_in        Boolean  @default(false)
+  notifications             Boolean  @default(false)
+  audio_retention_days      Int      @default(7)
+  transcript_retention_days Int      @default(365)
+  revision                  Int      @default(1)
+  updated_at                DateTime @default(now()) @db.Timestamptz(6)
+  users                     users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  id                    String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                 String             @unique
+  email_verified        Boolean            @default(false)
+  name                  String             @default("")
+  image                 String?
+  deletion_requested_at DateTime?          @db.Timestamptz(6)
+  revision              Int                @default(1)
+  created_at            DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime           @default(now()) @db.Timestamptz(6)
+  accounts              accounts[]
+  conversations         conversations[]
+  daily_journals        daily_journals[]
+  deletion_requests     deletion_requests?
+  devices               devices?
+  export_requests       export_requests?
+  jobs                  jobs[]
+  recordings            recordings[]
+  sessions              sessions[]
+  tasks                 tasks[]
+  user_settings         user_settings?
+}
+
+model verifications {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier String   @unique
+  value      String
+  expires_at DateTime @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([expires_at], map: "verifications_expiry")
+}

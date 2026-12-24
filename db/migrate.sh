@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+: "${API_DB_PASSWORD:?missing API password}"
+case "$API_DB_PASSWORD" in *[!0-9a-f]*) exit 1;; esac
+[ "${#API_DB_PASSWORD}" = 64 ] && [ "$API_DB_PASSWORD" != "${PGPASSWORD:-}" ] || exit 1
+umask 077
+batch=$(mktemp)
+trap 'rm -f "$batch"' EXIT
+cat > "$batch" <<'SQL'
+SET LOCAL lock_timeout = '10s';
+SELECT pg_advisory_xact_lock(170501);
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pendant_api') AS create_role \gset
+\if :create_role
+  \set api_password `printenv API_DB_PASSWORD`
+  CREATE ROLE pendant_api LOGIN PASSWORD :'api_password';
+\endif
+CREATE TABLE IF NOT EXISTS public.schema_migrations (
+  version text PRIMARY KEY,
+  checksum text NOT NULL,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TEMP TABLE manifest (version text PRIMARY KEY, checksum text NOT NULL) ON COMMIT DROP;
+SQL
+for file in migrations/*.sql; do
+  name=${file##*/}
+  printf '%s\n' "$name" | grep -Eq '^[0-9]{3}_[a-z0-9_]+\.sql$' || exit 1
+  if command -v sha256sum >/dev/null; then hash=$(sha256sum "$file"); else hash=$(shasum -a 256 "$file"); fi
+  printf "INSERT INTO manifest VALUES ('%s', '%s');\n" "$name" "${hash%% *}" >> "$batch"
+done
+cat >> "$batch" <<'SQL'
+DO $$
+BEGIN
+  IF EXISTS (SELECT version, checksum FROM public.schema_migrations
+             EXCEPT SELECT version, checksum FROM manifest) THEN
+    RAISE EXCEPTION 'Missing or modified applied migration';
+  END IF;
+END $$;
+SQL
+for file in migrations/*.sql; do
+  name=${file##*/}
+  cat >> "$batch" <<SQL
+SELECT NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '$name') AS pending \gset
+\if :pending
+  \i $file
+  INSERT INTO public.schema_migrations(version, checksum) SELECT version, checksum FROM manifest WHERE version = '$name';
+\endif
+SQL
+done
+psql -X -v ON_ERROR_STOP=1 --single-transaction --file="$batch"

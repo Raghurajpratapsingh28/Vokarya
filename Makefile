@@ -1,0 +1,48 @@
+.PHONY: help setup format format-check lint typecheck test build check compose-check start stop status migrate seed backup restore smoke deploy
+RUFF ?= ruff
+PYTHON ?= python3
+
+help:
+	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | status | stop | backup | restore FILE=... | deploy (preflight only)'
+setup:
+	node scripts/setup.mjs
+	npm ci --ignore-scripts --no-fund --no-audit
+	npm run generate
+format:
+	npm run format
+	$(RUFF) format worker scripts/graph_stage.py scripts/integration.py
+format-check:
+	npm run format:check
+	$(RUFF) format --check worker scripts/graph_stage.py scripts/integration.py
+lint:
+	npm run lint
+	$(RUFF) check worker scripts/graph_stage.py scripts/integration.py
+	@for script in db/*.sh scripts/*.sh; do sh -n "$$script" || exit 1; done
+typecheck:
+	npm run typecheck
+	node_modules/.bin/tsc --noEmit --target ES2023 --module NodeNext --strict --skipLibCheck contracts/client.d.ts prisma.config.ts
+test:
+	npm test
+	cd worker && $(PYTHON) -m unittest discover -s tests -v
+build:
+	npm run build
+	$(PYTHON) -m compileall -q worker
+compose-check:
+	sh scripts/compose-check.sh
+check: format-check lint typecheck test build compose-check
+	npm run validate
+	node --experimental-strip-types scripts/contracts.mjs --check
+.PHONY: models integration contracts
+models:
+	$(PYTHON) scripts/integration.py --write
+	npm run generate
+integration:
+	$(PYTHON) scripts/integration.py
+contracts:
+	node --experimental-strip-types scripts/contracts.mjs
+start stop status migrate seed backup restore:
+	sh scripts/dev.sh $@
+smoke:
+	node --env-file-if-exists=.env scripts/smoke.mjs
+deploy:
+	sh scripts/deploy.sh

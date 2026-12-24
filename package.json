@@ -1,0 +1,47 @@
+{
+  "name": "ai-pendant-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.24.0"
+  },
+  "scripts": {
+    "format": "biome format --write api scripts contracts package.json tsconfig*.json biome.json",
+    "format:check": "biome format api scripts contracts package.json tsconfig*.json biome.json",
+    "lint": "biome lint api scripts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --experimental-strip-types --test api/test/*.test.ts",
+    "start": "node dist/api/src/server.js",
+    "generate": "prisma generate",
+    "validate": "prisma validate"
+  },
+  "dependencies": {
+    "@better-auth/prisma-adapter": "1.7.32",
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.1",
+    "@fastify/swagger": "9.10.0",
+    "@fastify/type-provider-typebox": "5.2.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@sinclair/typebox": "0.34.52",
+    "better-auth": "1.7.32",
+    "fastify": "5.12.10",
+    "nodemailer": "11.1.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.8",
+    "@types/nodemailer": "8.0.2",
+    "@types/pg": "8.23.1",
+    "openapi-typescript": "7.13.0",
+    "prisma": "7.10.1",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
+  }
+}

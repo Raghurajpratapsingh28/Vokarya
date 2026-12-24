@@ -1,0 +1,2 @@
+# The idle worker uses only Python's standard library.
+# Pin inference and PostgreSQL dependencies here during the proof of concept.

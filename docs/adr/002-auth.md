@@ -1,0 +1,7 @@
+# 002 · Verified email and signed sessions
+
+Implemented using Better Auth 1.7.32, its [email OTP](https://better-auth.com/docs/plugins/email-otp) and [bearer](https://better-auth.com/docs/plugins/bearer) plugins, and the Prisma PostgreSQL adapter. Expose only purpose-built Fastify routes. One sign-in flow creates a verified user on first success. Disable library telemetry, automatic IP collection and generic provider routes. Sessions are database-backed with a signed opaque bearer, seven-day expiry and explicit extension after a day. Session IDs are revocation handles. Existing credentials remain valid until revoked or expired. Revocation is checked against PostgreSQL on access.
+
+Use eight digits, five minutes, three failed attempts and atomic consumption. Store a keyed HMAC digest through the plugin's hash callback, hash verification identifiers and apply independent delivery limits. Use an independent random `AUTH_SECRET`. Only an injected test adapter can read a synthetic code in memory. Development without SMTP returns 503 on delivery. Production must configure authenticated SMTP over implicit TLS. Nodemailer sends one transactional message per accepted delivery. Review sender verification, fees, provider retention and quotas before enabling real email.
+
+OTP proves access to an inbox. A compromised mailbox compromises this sign-in factor. Require a fresh sign-in for export and deletion. Preserve session isolation and avoid user enumeration on delivery. See [API](../API.md) and [security](../SECURITY.md).

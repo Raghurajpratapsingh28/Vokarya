@@ -1,0 +1,16 @@
+{$PUBLIC_DOMAIN} {
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    X-Content-Type-Options nosniff
+    -Server
+  }
+  handle /health/live {
+    reverse_proxy api:3000
+  }
+  handle /v1/* {
+    reverse_proxy api:3000
+  }
+  handle {
+    respond 404
+  }
+}
