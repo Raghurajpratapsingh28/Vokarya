@@ -1,7 +1,10 @@
 import { defineConfig } from 'prisma/config';
+import { databaseUrl, readEnvironment } from './api/src/db/url.ts';
 
-// Introspection only. The migration ledger is owned by db/migrate.sh.
+const { DATABASE_URL } = readEnvironment(['DATABASE_URL']);
+
+// Client generation during image builds requires no credentials.
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  datasource: { url: process.env.PENDANT_INTROSPECTION_URL ?? 'postgresql://invalid@localhost:1/disabled' },
+  datasource: DATABASE_URL === undefined ? undefined : { url: databaseUrl(DATABASE_URL).href },
 });

@@ -18,6 +18,16 @@ make stop
 
 Setup generates Prisma Client and local credentials. Startup applies SQL migrations. The development API binds to localhost port 3000. Without SMTP, delivery returns 503. `make integration` exercises the real auth and pairing flows with an in-process mailbox, ephemeral hardware keys and a disposable database. `make deploy` is only a configuration preflight.
 
+## Connect your PostgreSQL database
+
+Set `DATABASE_URL` in the repository root `.env`. The API, Prisma CLI and `make migrate` read the same setting. Keep the generated value for Docker Compose. For an existing database reachable from your machine, use a direct connection URL with percent-encoded credentials, for example
+
+```dotenv
+DATABASE_URL=postgresql://USER:ENCODED_PASSWORD@HOST:5432/DATABASE?schema=public
+```
+
+Check the target and [migration privileges](docs/DEVELOPMENT.md#database-connection) first. Run `make migrate`, `make build` and `npm start` from the root for a native setup. Keep the file private.
+
 ## References
 
 - [Progress](docs/PROGRESS.md), [agent instructions](AGENTS.md), [PRD](docs/PRD.md)

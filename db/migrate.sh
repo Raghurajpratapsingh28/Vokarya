@@ -1,9 +1,10 @@
 #!/bin/sh
 set -eu
+if [ "${PENDANT_MIGRATION_READY:-}" != 1 ]; then
+  cd "$(dirname "$0")/.."
+  exec node --experimental-strip-types scripts/migrate.ts
+fi
 cd "$(dirname "$0")"
-: "${API_DB_PASSWORD:?missing API password}"
-case "$API_DB_PASSWORD" in *[!0-9a-f]*) exit 1;; esac
-[ "${#API_DB_PASSWORD}" = 64 ] && [ "$API_DB_PASSWORD" != "${PGPASSWORD:-}" ] || exit 1
 umask 077
 batch=$(mktemp)
 trap 'rm -f "$batch"' EXIT
@@ -13,8 +14,13 @@ SELECT pg_advisory_xact_lock(170501);
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pendant_api') AS create_role \gset
 \if :create_role
-  \set api_password `printenv API_DB_PASSWORD`
-  CREATE ROLE pendant_api LOGIN PASSWORD :'api_password';
+  \set with_login `printenv PENDANT_CREATE_LOGIN`
+  \if :with_login
+    \set api_password `printenv PENDANT_ROLE_PASSWORD`
+    CREATE ROLE pendant_api LOGIN PASSWORD :'api_password';
+  \else
+    CREATE ROLE pendant_api NOLOGIN;
+  \endif
 \endif
 CREATE TABLE IF NOT EXISTS public.schema_migrations (
   version text PRIMARY KEY,
@@ -48,4 +54,4 @@ SELECT NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '$name')
 \endif
 SQL
 done
-psql -X -v ON_ERROR_STOP=1 --single-transaction --file="$batch"
+psql -X -w -v ON_ERROR_STOP=1 --single-transaction --file="$batch"

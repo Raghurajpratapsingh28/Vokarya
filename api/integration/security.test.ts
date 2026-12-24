@@ -14,10 +14,15 @@ const host = process.env.PGHOST;
 if (process.env.NODE_ENV !== 'test' || !host?.startsWith('/tmp/pendant-'))
   throw Error('Use make integration');
 const admin = database({ host, user: 'postgres', database: 'pendant', max: 1 });
-const db = database({
-  ...loadConfig({ API_DB_PASSWORD: process.env.API_DB_PASSWORD }).database,
-  host,
-});
+const options = loadConfig(process.env).database;
+const target = new URL(options.connectionString);
+if (
+  target.searchParams.get('host') !== host ||
+  target.username !== 'pendant_api' ||
+  target.pathname !== '/pendant'
+)
+  throw Error('Expected disposable runtime database');
+const db = database(options);
 const mail = createTestMailbox();
 const config = securityConfig({ ...process.env, CORS_ORIGINS: 'https://app.example.invalid' });
 const identity = createIdentity(db, config, mail);

@@ -1,3 +1,5 @@
+import { databaseUrl } from './db/url.ts';
+
 export function loadConfig(env: NodeJS.ProcessEnv) {
   const mode = env.NODE_ENV ?? 'development';
   if (!['test', 'development', 'production'].includes(mode)) throw new Error('Invalid NODE_ENV');
@@ -5,19 +7,13 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
   if (!['127.0.0.1', '0.0.0.0'].includes(host)) throw new Error('Invalid HOST');
   const port = env.PORT ?? '3000';
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) throw new Error('Invalid PORT');
-  const dbHost = env.PGHOST ?? '127.0.0.1';
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(dbHost)) throw new Error('Invalid PGHOST');
-  const password = env.API_DB_PASSWORD;
-  if (!password || !/^[a-f0-9]{64}$/.test(password)) throw new Error('Invalid API_DB_PASSWORD');
+  const url = databaseUrl(env.DATABASE_URL);
   return {
     host,
     port: Number(port),
     database: {
-      host: dbHost,
-      port: 5432,
-      user: 'pendant_api',
-      database: 'pendant',
-      password,
+      connectionString: url.href,
+      enableChannelBinding: url.searchParams.get('channel_binding') === 'require',
       max: 3,
       connectionTimeoutMillis: 1500,
       query_timeout: 2000,
@@ -31,7 +27,7 @@ export function securityConfig(env: NodeJS.ProcessEnv) {
   if (
     !secret ||
     !/^[a-f0-9]{64}$/.test(secret) ||
-    secret === env.API_DB_PASSWORD ||
+    (env.DATABASE_URL && secret === decodeURIComponent(databaseUrl(env.DATABASE_URL).password)) ||
     secret === env.POSTGRES_PASSWORD
   )
     throw Error('Invalid AUTH_SECRET');

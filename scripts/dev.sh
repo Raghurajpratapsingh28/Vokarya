@@ -7,7 +7,7 @@ case "${1:-}" in
   start) compose up -d --build ;;
   stop) compose stop ;;
   status) compose ps -a ;;
-  migrate) compose run --rm migrate ;;
+  migrate) compose run --rm --build migrate ;;
   seed) compose exec -T db psql -X -U postgres -d pendant < db/seed.sql ;;
   backup)
     umask 077

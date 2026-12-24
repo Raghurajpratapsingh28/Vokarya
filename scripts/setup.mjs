@@ -1,20 +1,25 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+
+const secret = () => randomBytes(32).toString('hex');
+const localUrl = (password) =>
+  `postgresql://pendant_api:${encodeURIComponent(password)}@db:5432/pendant`;
 const template = readFileSync('.env.example', 'utf8');
 try {
-  writeFileSync(
-    '.env',
-    template.replace(
-      /^(POSTGRES_PASSWORD|API_DB_PASSWORD|AUTH_SECRET)=$/gm,
-      (line) => line + randomBytes(32).toString('hex'),
-    ),
-    { mode: 0o600, flag: 'wx' },
-  );
+  const generated = template
+    .replace(/^DATABASE_URL=$/m, `DATABASE_URL=${localUrl(secret())}`)
+    .replace(/^(POSTGRES_PASSWORD|AUTH_SECRET)=$/gm, (line) => line + secret());
+  writeFileSync('.env', generated, { mode: 0o600, flag: 'wx' });
   console.log('Created .env for local use');
 } catch (error) {
   if (error.code !== 'EEXIST') throw error;
-  if (!/^AUTH_SECRET=/m.test(readFileSync('.env', 'utf8'))) {
-    appendFileSync('.env', `\nAUTH_SECRET=${randomBytes(32).toString('hex')}\n`);
-    console.log('Added independent local auth secret');
-  } else console.log('Keeping existing .env');
+  const current = parseEnv(readFileSync('.env', 'utf8'));
+  const additions = [];
+  if (current.DATABASE_URL === undefined && current.API_DB_PASSWORD) {
+    additions.push(`DATABASE_URL=${localUrl(current.API_DB_PASSWORD)}`);
+  }
+  if (current.AUTH_SECRET === undefined) additions.push(`AUTH_SECRET=${secret()}`);
+  if (additions.length) appendFileSync('.env', `\n${additions.join('\n')}\n`);
+  console.log('Preserved existing .env values');
 }

@@ -13,7 +13,7 @@ make start
 make smoke
 ```
 
-`make setup` generates an ignored local env file if absent, appends a missing AUTH_SECRET to a legacy local file, runs locked npm installation with lifecycle scripts disabled and generates Prisma Client. Install the native PostgreSQL tools listed in [testing](TESTING.md) for integration and model introspection. The harness creates its own database. No running PostgreSQL service is needed. Python runtime uses only the standard library. Both Dockerfiles have development and production targets. The API dev target watches TypeScript. Restart the worker after changing its mounted file. Rebuild on contract or dependency changes.
+`make setup` generates an ignored local env file if absent, adds missing `AUTH_SECRET` and derives a missing `DATABASE_URL` from a legacy local `API_DB_PASSWORD`, runs locked npm installation with lifecycle scripts disabled and generates Prisma Client. Install the native PostgreSQL tools listed in [testing](TESTING.md) for integration and model introspection. The harness creates its own database. No running PostgreSQL service is needed. Python runtime uses only the standard library. Both Dockerfiles have development and production targets. The API dev target watches TypeScript. Restart the worker after changing its mounted file. Rebuild on contract or dependency changes.
 
 | Command | Scope |
 |---|---|
@@ -31,7 +31,18 @@ make smoke
 | `make backup` / `make restore FILE=...` | Local database drill in a new database |
 | `make deploy` | Production configuration preflight only. Remote deployment is future work. |
 
-The Compose project supplies `HOST=0.0.0.0` and `PGHOST=db` internally. The API defaults to loopback, port 3000 and PostgreSQL 5432. Set `API_PORT` for the development host mapping. The database is named `pendant`. For native testing with an isolated, migrated database, pass `API_DB_PASSWORD`, `AUTH_SECRET`, optional SMTP settings and any host overrides to `npm start` after building. Run `python3 worker/worker.py` for the idle process. The test mail adapter is injected only by the integration harness. Sign-in through the HTTP server needs a configured SMTP relay. Without it the API returns 503 for OTP requests. To work locally without a relay, use the synthetic test flows in `api/integration/security.test.ts`. Never expose the mailbox over HTTP.
+## Database connection
+
+Edit `DATABASE_URL` in the root `.env` after `make setup`. The API, Prisma CLI and migration command use this literal PostgreSQL URL. An exported value takes precedence. Restart after changes. Percent-encode special characters in usernames and passwords. Use an existing database, the public schema and a direct endpoint. Keep provider-required TLS options. Example with placeholders
+
+```dotenv
+DATABASE_URL=postgresql://USER:ENCODED_PASSWORD@HOST:5432/DATABASE?schema=public&sslmode=verify-full
+```
+
+- **Docker Compose** creates a private database named `pendant`. Keep the generated URL with user `pendant_api` and host `db`. Only containers resolve this hostname. The one-shot migrator uses `POSTGRES_PASSWORD` to connect as `postgres` to that same database. The API receives the limited URL. Use `make start` for startup and `make migrate` to reapply pending SQL. Compose binds the API to host loopback on `API_PORT` (default 3000). Seed, backup and restore commands target this bundled database.
+- **Native or hosted PostgreSQL** uses a host accessible from your machine. Install `psql`. Check the target before running `make migrate` (also `npm run migrate`). If the URL login can manage roles, schema and grants, the URL alone is sufficient for migrations. For a restricted runtime login, set `MIGRATION_USER` and `MIGRATION_PASSWORD` for the same target, or inject them into the migration process. Supply both in the environment if overriding the URL there. See [migration safety](DATABASE.md#migration-safety) for required privileges. Run `make build` then `npm start`. The API uses `AUTH_SECRET` from setup and listens on `127.0.0.1:3000` by default (`HOST`, `PORT`). Use a limited runtime login in production.
+
+Run `python3 worker/worker.py` for the idle process. The test mail adapter is injected only by the integration harness. Sign-in through the HTTP server needs a configured SMTP relay. Without it the API returns 503 for OTP requests. To work locally without a relay, use the synthetic test flows in `api/integration/security.test.ts`. Never expose the mailbox over HTTP.
 
 ## Graphify navigation and regeneration
 

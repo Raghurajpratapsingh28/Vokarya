@@ -4,21 +4,39 @@ import { createApp } from '../src/app.ts';
 import { loadConfig, securityConfig } from '../src/config.ts';
 import { createTestMailbox } from '../src/auth/test-mail.ts';
 
-const valid = { API_DB_PASSWORD: 'a'.repeat(64) };
+const valid = { DATABASE_URL: 'postgresql://pendant_api@db:5432/pendant' };
 test('defaults are loopback and a small non-admin pool', () => {
   const config = loadConfig(valid);
   assert.equal(config.host, '127.0.0.1');
   assert.equal(config.port, 3000);
-  assert.equal(config.database.user, 'pendant_api');
+  assert.equal(config.database.connectionString, valid.DATABASE_URL);
   assert.equal(config.database.max, 3);
+  assert.equal(
+    loadConfig({ DATABASE_URL: 'postgres://user@localhost/db', PGPORT: '1234' }).database
+      .connectionString,
+    'postgres://user@localhost:5432/db',
+  );
 });
 test('rejects invalid config without exposing values', () => {
-  assert.throws(() => loadConfig({}), /API_DB_PASSWORD/);
+  assert.throws(() => loadConfig({}), /DATABASE_URL/);
   for (const bad of [
     { HOST: '::' },
     { NODE_ENV: 'prod' },
-    { PGHOST: 'http://test' },
-    { API_DB_PASSWORD: 'sensitive' },
+    ...[
+      '',
+      'sensitive',
+      'https://user@host/db',
+      'postgres://user@host',
+      'postgres://user@host/db?schema=wrong',
+      'postgres://user@host/db?user=other',
+      'postgres://user@host/db?max=999',
+      'postgres://user@host/db?host=elsewhere',
+      'postgres://user@host:0/test',
+      'postgres://user@host/db%2Fother',
+      'postgres://user@host/db?schema=public&schema=other',
+      'postgres://user@host/db?sslmode=invalid',
+      'postgres://user@host/db?channel_binding=invalid',
+    ].map((DATABASE_URL) => ({ DATABASE_URL })),
     ...['', '-1', '0', '65536', '1e3', '3.5'].map((PORT) => ({ PORT })),
   ]) {
     assert.throws(() => loadConfig({ ...valid, ...bad }), /^Error: Invalid [A-Z_]+$/);
@@ -76,10 +94,25 @@ test('production refuses missing SMTP, shared secrets and test mail configuratio
   };
   assert.throws(() => securityConfig(base));
   assert.throws(() => securityConfig({ ...base, ...smtp, MAIL_TRANSPORT: 'memory' }));
-  assert.throws(() => securityConfig({ ...base, ...smtp, API_DB_PASSWORD: base.AUTH_SECRET }));
+  assert.throws(() =>
+    securityConfig({
+      ...base,
+      ...smtp,
+      DATABASE_URL: `postgres://test:${base.AUTH_SECRET}@localhost/data`,
+    }),
+  );
   assert.throws(() => securityConfig({ ...base, ...smtp, CORS_ORIGINS: '*' }));
   assert.throws(() =>
     securityConfig({ ...base, ...smtp, CORS_ORIGINS: 'http://app.example.invalid' }),
   );
   assert.deepEqual(securityConfig({ ...base, ...smtp, CORS_ORIGINS: '' }).origins, []);
+});
+
+test('DATABASE_URL preserves encoded credentials, database, port and TLS options', () => {
+  const DATABASE_URL =
+    'postgresql://api:p%40ss%3A%23@db.example.invalid:6543/journal?sslmode=require&schema=public';
+  const config = loadConfig({ DATABASE_URL, PGHOST: 'ignored' });
+  assert.equal(config.database.connectionString, DATABASE_URL);
+  assert.equal(config.database.max, 3);
+  assert.equal(config.database.statement_timeout, 1500);
 });

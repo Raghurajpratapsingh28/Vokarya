@@ -20,7 +20,7 @@ lint:
 	@for script in db/*.sh scripts/*.sh; do sh -n "$$script" || exit 1; done
 typecheck:
 	npm run typecheck
-	node_modules/.bin/tsc --noEmit --target ES2023 --module NodeNext --strict --skipLibCheck contracts/client.d.ts prisma.config.ts
+	node_modules/.bin/tsc --noEmit --target ES2023 --module NodeNext --strict --skipLibCheck --allowImportingTsExtensions contracts/client.d.ts prisma.config.ts scripts/migrate.ts
 test:
 	npm test
 	cd worker && $(PYTHON) -m unittest discover -s tests -v
@@ -40,7 +40,9 @@ integration:
 	$(PYTHON) scripts/integration.py
 contracts:
 	node --experimental-strip-types scripts/contracts.mjs
-start stop status migrate seed backup restore:
+migrate:
+	npm run migrate
+start stop status seed backup restore:
 	sh scripts/dev.sh $@
 smoke:
 	node --env-file-if-exists=.env scripts/smoke.mjs

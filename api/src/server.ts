@@ -1,11 +1,26 @@
+import { readEnvironment } from './db/url.ts';
 import { createApp } from './app.ts';
 import { loadConfig, securityConfig } from './config.ts';
 import { database, readiness } from './db/client.ts';
 import { createIdentity } from './auth/identity.ts';
 
 async function main() {
-  const { host, port, database: options } = loadConfig(process.env);
-  const config = securityConfig(process.env);
+  const env = readEnvironment([
+    'NODE_ENV',
+    'HOST',
+    'PORT',
+    'DATABASE_URL',
+    'AUTH_SECRET',
+    'CORS_ORIGINS',
+    'TRUST_PROXY',
+    'MAIL_TRANSPORT',
+    'SMTP_HOST',
+    'SMTP_USER',
+    'SMTP_PASSWORD',
+    'MAIL_FROM',
+  ]);
+  const { host, port, database: options } = loadConfig(env);
+  const config = securityConfig(env);
   const db = database(options);
   const identity = createIdentity(db, config);
   const app = createApp(() => readiness(db), { db, identity, config });

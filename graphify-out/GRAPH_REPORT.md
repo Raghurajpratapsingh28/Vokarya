@@ -1,121 +1,117 @@
 # Graph Report - .  (2026-12-25)
 
 ## Corpus Check
-- Corpus is ~14,635 words - fits in a single context window. You may not need a graph.
+- Corpus is ~16,485 words - fits in a single context window. You may not need a graph.
 
 ## Summary
-- 251 nodes · 577 edges · 11 communities detected
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 38 edges (avg confidence: 0.87)
+- 257 nodes · 669 edges · 10 communities detected
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 35 edges (avg confidence: 0.87)
 - Token cost unavailable. The local pipeline recorded zero counters because agent token usage was not supplied.
 
 ## Community Hubs (Navigation)
+- [[_COMMUNITY_Backend architecture and roadmap|Backend architecture and roadmap]]
+- [[_COMMUNITY_PostgreSQL setup and grants|PostgreSQL setup and grants]]
+- [[_COMMUNITY_API startup and integration tests|API startup and integration tests]]
+- [[_COMMUNITY_Identity and access controls|Identity and access controls]]
+- [[_COMMUNITY_Account and device routes|Account and device routes]]
 - [[_COMMUNITY_Deployment and recovery|Deployment and recovery]]
-- [[_COMMUNITY_Owner transactions and pairing|Owner transactions and pairing]]
-- [[_COMMUNITY_Recording and job relationships|Recording and job relationships]]
-- [[_COMMUNITY_Email OTP and sessions|Email OTP and sessions]]
-- [[_COMMUNITY_Mobile API contracts|Mobile API contracts]]
-- [[_COMMUNITY_Fastify request security|Fastify request security]]
-- [[_COMMUNITY_Prisma client and readiness|Prisma client and readiness]]
-- [[_COMMUNITY_Identity and device schema|Identity and device schema]]
-- [[_COMMUNITY_Testing and safe indexing|Testing and safe indexing]]
-- [[_COMMUNITY_Recording and AI privacy|Recording and AI privacy]]
-- [[_COMMUNITY_Python worker lifecycle|Python worker lifecycle]]
+- [[_COMMUNITY_Environment and migration scripts|Environment and migration scripts]]
+- [[_COMMUNITY_Durable job queue|Durable job queue]]
+- [[_COMMUNITY_Device pairing and transfer|Device pairing and transfer]]
+- [[_COMMUNITY_Worker lifecycle|Worker lifecycle]]
 
 ## God Nodes (most connected - your core abstractions)
-1. `Strict TypeBox request and response schemas` - 26 edges
-2. `registerRoutes()` - 24 edges
-3. `Single-use Ed25519 proof of device possession` - 20 edges
-4. `Disposable PostgreSQL integration suite` - 16 edges
-5. `Owner transaction with row lock and session revalidation` - 15 edges
-6. `Better Auth email sign-in with expiring single-use codes` - 15 edges
-7. `Shared Prisma Client with PostgreSQL adapter` - 15 edges
-8. `asOwner()` - 14 edges
-9. `users · verified identities` - 14 edges
-10. `Ordered SQL migrations with advisory lock and checksum verification` - 13 edges
+1. `Disposable PostgreSQL integration harness` - 28 edges
+2. `Shared PostgreSQL DATABASE_URL validation` - 26 edges
+3. `Strict TypeBox API request and response schemas` - 23 edges
+4. `registerRoutes()` - 22 edges
+5. `Single-use Ed25519 proof and device binding` - 22 edges
+6. `Shared Prisma Client with PrismaPg and UTC sessions` - 22 edges
+7. `Better Auth email OTP sign-in` - 21 edges
+8. `failure()` - 19 edges
+9. `Transactional owner lock and current session check` - 17 edges
+10. `AI Pendant backend` - 16 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Binding epoch recheck after unique hardware insertion` --semantically_similar_to--> `Planned bounded job claims, lease fencing and capped retries`  [INFERRED] [semantically similar]
-  api/src/devices/repository.ts → docs/DATABASE.md
-- `Idle worker and orderly signal termination` --semantically_similar_to--> `Signal-driven app closure and database disconnect`  [INFERRED] [semantically similar]
-  worker/worker.py → api/src/server.ts
-- `Strict TypeBox request and response schemas` --references--> `TypeBox schemas and Fastify route definitions`  [EXTRACTED]
-  contracts/schema.ts → docs/API.md
-- `Disposable PostgreSQL integration suite` --references--> `Injected in-memory transport for isolated tests`  [EXTRACTED]
-  scripts/integration.py → docs/adr/002-auth.md
-- `AI Pendant backend overview` --references--> `Strict TypeBox request and response schemas`  [EXTRACTED]
-  README.md → contracts/schema.ts
+- `Planned attempt and lease fencing for job completion` --semantically_similar_to--> `Recheck the binding epoch after concurrent hardware transfers`  [INFERRED] [semantically similar]
+  docs/DATABASE.md → api/src/devices/repository.ts
+- `Sensitive output checks before printing test results` --semantically_similar_to--> `Request log redaction and safe error responses`  [INFERRED] [semantically similar]
+  scripts/integration.py → api/src/app.ts
+- `Single-use Ed25519 proof and device binding` --references--> `Owner-reported pendant status`  [EXTRACTED]
+  api/src/devices/repository.ts → docs/API.md
+- `Graceful listener and database shutdown` --semantically_similar_to--> `Idle worker lifecycle and signal handling`  [INFERRED] [semantically similar]
+  api/src/server.ts → worker/worker.py
+- `AI Pendant backend` --references--> `Shared Prisma Client with PrismaPg and UTC sessions`  [EXTRACTED]
+  README.md → api/src/db/client.ts
 
 ## Hyperedges (group relationships)
-- **Shared database client across authentication, routes and readiness** — server_main, prisma_client, identity_adapter, routes_registerroutes, client_readiness [EXTRACTED 1.00]
-- **Atomic consent withdrawal, export cancellation, device release and session revocation** — account_deletion, account_settings, account_export, device_release, account_revoke, owner_scope [EXTRACTED 1.00]
-- **Device transfer requires fresh proof after unpairing** — security_pairing_transfer, device_challenge, device_pairing, device_epoch, device_release [EXTRACTED 1.00]
-- **Required owner and generated target validation before job consumption** — database_jobs, database_users, database_recordings, database_conversations, database_legacy [EXTRACTED 1.00]
-- **Single-use proof binds user, session, hardware and release epoch** — database_users, database_sessions, database_hardware_keys, database_pairing_challenges, device_epoch [EXTRACTED 1.00]
+- **Prisma CLI, runtime and SQL migrations share one validated PostgreSQL target** — prisma_config_ts, config_loadconfig, migrate_migrate, url_databaseurl, database_url [EXTRACTED 1.00]
+- **Session verification and transactional owner checks for account and device operations** — routes_guard, identity_authenticate, owner_asowner, repository_accountstore, repository_devicestore [EXTRACTED 1.00]
+- **Fresh challenge after hardware release and transfer** — device_challenge, device_pairing, device_epoch, device_remove, security_test_transfer [EXTRACTED 1.00]
+- **Application, Prisma CLI and migrator share one database configuration** — database_url, architecture_listener, architecture_cli, architecture_migrator [EXTRACTED 1.00]
+- **Session-bound device proof and safe transfer** — device_pairing, device_registry, auth_sessions, device_challenge, device_epoch, device_transfer [EXTRACTED 1.00]
+- **Planned durable ingestion, local transcription and consented extraction** — architecture_ingestion, storage_volume, queue_postgres, transcription_cpu, ai_consent, ai_extraction [EXTRACTED 1.00]
 
 ## Communities
 
-### Community 0 - "Deployment and recovery"
-Cohesion: 0.1
-Nodes (41): Backend phase and handoff requirements, Existing process and database health contract, Public liveness probe, Public request and verification routes for email sign-in, Single-host backend architecture, Idle Python worker with read-only recording mount, Authenticated SMTP relay for transactional sign-in mail, Synthetic local database backup and isolated restore drill (+33 more)
+### Community 0 - "Backend architecture and roadmap"
+Cohesion: 0.08
+Nodes (41): Backend repository instructions, Planned usage metering and bounded retries, Planned operator and user opt-in with text minimization, Planned schema and exact evidence checks with human review, ADR 006 planned OpenAI Responses extraction, Untrusted spoken content and model output, TypeBox and health schemas generate OpenAPI and client declarations, Reported status cannot demonstrate physical consent (+33 more)
 
-### Community 1 - "Owner transactions and pairing"
-Cohesion: 0.15
-Nodes (30): Deletion request clears consent, cancels exports and revokes access, Reuse active export requests and track status by owner, Owner profile with revision tracking, Owner-scoped session revocation, Active session pagination and current session flag, Owner settings with timezone validation and consent, Expiring challenge bound to owner, session and hardware, Planned secure BLE and deliberate firmware approval gesture (+22 more)
-
-### Community 2 - "Recording and job relationships"
+### Community 1 - "PostgreSQL setup and grants"
 Cohesion: 0.11
-Nodes (30): Planned durable file rename and atomic recording and job commit, Planned authenticated clip ingestion, Planned rebuild by capture time and user time zone preserving manual edits, 001 jobs and lease constraints, 003 memory, evidence and job references, ai_extractions · versioned suggestions, conversation_recordings · group source links, conversations · owner-scoped groups (+22 more)
+Nodes (39): Prisma CLI datasource, Advisory lock and migration checksum ledger, PostgreSQL and Prisma data layer, Migration role, schema ownership and grant requirements, Constrained API role with six connections, Ordered transactional SQL runner with psql, Introspected 23-model Prisma schema, UTC instants, local calendar dates and IANA zones (+31 more)
 
-### Community 3 - "Email OTP and sessions"
-Cohesion: 0.13
-Nodes (26): OpenAPI with signed session authentication, Inbox compromise undermines email verification, Injected in-memory transport for isolated tests, securityConfig(), verifications · pre-account verification digests, Better Auth PostgreSQL Prisma adapter, Verified signed session and active account check, createIdentity() (+18 more)
+### Community 2 - "API startup and integration tests"
+Cohesion: 0.11
+Nodes (24): Connection defaults, encoded parameters and invalid URL rejection, Liveness isolation and readiness recovery, database(), readiness(), loadConfig(), Three-connection runtime pool with query and statement timeouts, securityConfig(), Authenticated SMTP delivery over TLS (+16 more)
 
-### Community 4 - "Mobile API contracts"
-Cohesion: 0.14
-Nodes (22): Strict TypeBox request and response schemas, Account suspension, access revocation, release and export cancellation, Freshly created session required for sensitive account requests, Owner-scoped UUID cursor pagination, Export and account deletion request tracking, Owner-reported status on active device bindings, Signed session listing, refresh and revocation, Persisted profile, consent and retention preferences (+14 more)
+### Community 3 - "Identity and access controls"
+Cohesion: 0.11
+Nodes (33): Strict TypeBox API request and response schemas, Export and deletion request tracking, Owner-reported pendant status, Verified sign-in, refresh and session revocation, Consent and retention preferences, Strict JSON validation and stable error codes, Public sign-in and authenticated routes, Atomic single use, keyed digest and retry limits (+25 more)
 
-### Community 5 - "Fastify request security"
-Cohesion: 0.15
-Nodes (13): createApp(), IP throttling before session checks, Explicit origin allowlist, Redacted logs with route templates and server request IDs, Liveness independence and readiness recovery test, failure(), Public error codes with HTTP status, required() (+5 more)
-
-### Community 6 - "Prisma client and readiness"
-Cohesion: 0.16
-Nodes (17): TypeBox schemas and Fastify route definitions, Fastify application assembly independent of listener, Transactional account and device repositories, Validated public and authenticated route modules, Better Auth with Prisma PostgreSQL adapter, database(), readiness(), Readiness checks jobs, users and hardware binding epoch (+9 more)
-
-### Community 7 - "Identity and device schema"
-Cohesion: 0.23
-Nodes (16): 002 verified identity, bindings and privacy requests, 004 binding epoch and deletion guard on session creation, accounts · linked identities, Partial uniqueness for active owner and reserved hardware, deletion_requests · account deletion tracking, devices · historical owner bindings, export_requests · owner export tracking, hardware_keys · operator-provisioned public registry (+8 more)
-
-### Community 8 - "Testing and safe indexing"
-Cohesion: 0.18
-Nodes (12): Reviewed input allowlist with path and sensitive-content checks, Prepare a reviewed Graphify input tree without traversing the repository., stage(), Clean migrations and repeatable seed checks, Upgrade preserving existing jobs and rejecting migration drift, Model introspection or schema drift check, Sensitive test output rejection, Use only a new private socket and a disposable data directory. (+4 more)
-
-### Community 9 - "Recording and AI privacy"
+### Community 4 - "Account and device routes"
 Cohesion: 0.17
-Nodes (15): Planned usage metering, retries and monthly spending limit, Operator enablement and user opt-in for minimal text, Planned local schema and exact evidence checks with human review, Planned OpenAI Responses text processing, Transcribed instructions and model suggestions are untrusted, Planned isolated text extraction process, Physical consent and ownership checks before personal recordings, Single-host alpha avoids per-request object storage charges (+7 more)
+Nodes (29): Deletion request, consent withdrawal and access revocation, Deduplicated export requests and status tracking, Owner session listing and revocation, Owner consent, retention and time zone updates, createApp(), Origin checks and request throttling before authentication, OpenAPI signed session metadata, Request log redaction and safe error responses (+21 more)
 
-### Community 10 - "Python worker lifecycle"
+### Community 5 - "Deployment and recovery"
+Cohesion: 0.2
+Nodes (20): Process liveness, Database readiness probe, SQL migration launcher, Idle Python worker, Mail bridge alone does not restrict outbound destinations, Private database network and API mail bridge, Production configuration preflight only, Caddy public HTTPS edge (+12 more)
+
+### Community 6 - "Environment and migration scripts"
+Cohesion: 0.16
+Nodes (14): Reviewed local Graphify sources and sensitive content checks, Prepare a reviewed Graphify input tree without traversing the repository., stage(), Clean introspection and Prisma schema drift checks, Delegate the bundled database target to the Compose migrator, URL-derived libpq environment for the SQL runner, migrate(), Runtime and migration role separation (+6 more)
+
+### Community 7 - "Durable job queue"
+Cohesion: 0.19
+Nodes (13): Local transcription must survive disabled or failed extraction, Migration 003 recording metadata, evidence and task schema, Planned attempt and lease fencing for job completion, Composite owner foreign keys and scoped uniqueness, Migration 001 job scheduling and leases, Validate legacy job owners and targets before consumers, Preserve historical jobs without inventing owners, Job state constraints and planned transitions (+5 more)
+
+### Community 8 - "Device pairing and transfer"
+Cohesion: 0.28
+Nodes (13): Implemented device pairing sequence, Migration 004 binding epoch and session creation guard, Session-bound challenge with expiry and binding epoch, Recheck the binding epoch after concurrent hardware transfers, Future firmware approval gesture and secure BLE, Keep earlier history with the original owner, Single-use Ed25519 proof and device binding, Hardware UUID alone cannot prove possession (+5 more)
+
+### Community 9 - "Worker lifecycle"
 Cohesion: 0.24
-Nodes (6): WorkerTest, Single CPU worker configuration, Idle worker and orderly signal termination, main(), Lifecycle only. No job claims, model downloads or network calls., validate_config()
+Nodes (7): Graceful listener and database shutdown, WorkerTest, Single CPU worker limit, Idle worker lifecycle and signal handling, main(), Lifecycle only. No job claims, model downloads or network calls., validate_config()
 
 ## Knowledge Gaps
-- **29 isolated node(s):** `Prepare a reviewed Graphify input tree without traversing the repository.`, `Use only a new private socket and a disposable data directory.`, `Lifecycle only. No job claims, model downloads or network calls.`, `Redacted logs with route templates and server request IDs`, `Single CPU worker configuration` (+24 more)
+- **34 isolated node(s):** `Prepare a reviewed Graphify input tree without traversing the repository.`, `Use only a new private socket and a disposable data directory.`, `Lifecycle only. No job claims, model downloads or network calls.`, `Offline Prisma Client generation without a datasource`, `Keep injected database targets separate from local migration credentials` (+29 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Strict TypeBox request and response schemas` connect `Mobile API contracts` to `Deployment and recovery`, `Owner transactions and pairing`, `Fastify request security`, `Prisma client and readiness`?**
-  _High betweenness centrality (0.183) - this node is a cross-community bridge._
-- **Why does `Disposable PostgreSQL integration suite` connect `Testing and safe indexing` to `Deployment and recovery`, `Recording and job relationships`, `Email OTP and sessions`, `Mobile API contracts`, `Prisma client and readiness`?**
-  _High betweenness centrality (0.175) - this node is a cross-community bridge._
-- **Why does `Shared Prisma Client with PostgreSQL adapter` connect `Prisma client and readiness` to `Deployment and recovery`, `Owner transactions and pairing`, `Email OTP and sessions`, `Mobile API contracts`, `Identity and device schema`?**
-  _High betweenness centrality (0.125) - this node is a cross-community bridge._
-- **Are the 2 inferred relationships involving `Owner transaction with row lock and session revalidation` (e.g. with `Verified signed session and active account check` and `Binding epoch recheck after unique hardware insertion`) actually correct?**
-  _`Owner transaction with row lock and session revalidation` has 2 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `Disposable PostgreSQL integration harness` connect `PostgreSQL setup and grants` to `Backend architecture and roadmap`, `API startup and integration tests`, `Identity and access controls`, `Deployment and recovery`, `Environment and migration scripts`, `Durable job queue`, `Device pairing and transfer`?**
+  _High betweenness centrality (0.180) - this node is a cross-community bridge._
+- **Why does `Shared Prisma Client with PrismaPg and UTC sessions` connect `PostgreSQL setup and grants` to `Backend architecture and roadmap`, `API startup and integration tests`, `Identity and access controls`, `Account and device routes`, `Deployment and recovery`, `Worker lifecycle`?**
+  _High betweenness centrality (0.161) - this node is a cross-community bridge._
+- **Why does `Shared PostgreSQL DATABASE_URL validation` connect `PostgreSQL setup and grants` to `Backend architecture and roadmap`, `API startup and integration tests`, `Deployment and recovery`, `Environment and migration scripts`?**
+  _High betweenness centrality (0.135) - this node is a cross-community bridge._
 - **What connects `Prepare a reviewed Graphify input tree without traversing the repository.`, `Use only a new private socket and a disposable data directory.`, `Lifecycle only. No job claims, model downloads or network calls.` to the rest of the system?**
-  _29 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Deployment and recovery` be split into smaller, more focused modules?**
-  _Cohesion score 0.1 - nodes in this community are weakly interconnected._
-- **Should `Recording and job relationships` be split into smaller, more focused modules?**
+  _34 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Backend architecture and roadmap` be split into smaller, more focused modules?**
+  _Cohesion score 0.08 - nodes in this community are weakly interconnected._
+- **Should `PostgreSQL setup and grants` be split into smaller, more focused modules?**
+  _Cohesion score 0.11 - nodes in this community are weakly interconnected._
+- **Should `API startup and integration tests` be split into smaller, more focused modules?**
   _Cohesion score 0.11 - nodes in this community are weakly interconnected._

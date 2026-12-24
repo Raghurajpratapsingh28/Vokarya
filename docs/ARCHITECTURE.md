@@ -40,7 +40,11 @@ flowchart TD
   Owners --> Client
   Client --> Pool[PrismaPg pool of three]
   Pool --> Tables[(PostgreSQL)]
-  Script[db/migrate.sh] --> SQL[Ordered migrations 001 through 004]
+  Config --> Env[DATABASE_URL from environment or root .env]
+  PrismaCLI[prisma.config.ts] --> Env
+  Migrator[scripts/migrate.ts] --> Env
+  Migrator --> Script[db/migrate.sh]
+  Script --> SQL[Ordered migrations 001 through 004]
   SQL --> Tables
   Worker[worker/worker.py] --> Stdlib[Python signal and threading]
 ```

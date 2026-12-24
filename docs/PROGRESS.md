@@ -1,6 +1,19 @@
 # AI Pendant backend · Database, identity and security foundation
 
-## Current handoff · 25 December 2026
+## Shared database URL · 25 December 2026
+
+The backend, Prisma CLI and migration command now use `DATABASE_URL` from the ignored root `.env` or the process environment. The generated local URL points to the private Compose service. Setup appended a missing URL using the existing local credentials and preserved the mode-0600 file. See [connection setup](DEVELOPMENT.md#database-connection).
+
+- Added `api/src/db/url.ts` and `scripts/migrate.ts`. Updated `prisma.config.ts`, `api/src/config.ts`, `api/src/server.ts`, `db/migrate.sh`, `.env.example`, `scripts/setup.mjs`, `scripts/dev.sh`, `scripts/compose-check.sh`, `api/Dockerfile`, `.dockerignore`, `compose.yaml`, `package.json` and `Makefile`. The API keeps the three-connection pool. The existing ordered SQL ledger remains authoritative. The migration process can use separate role management credentials.
+- Updated `api/test/backend.test.ts`, `api/integration/security.test.ts`, `scripts/integration.py`, README, architecture, database, development, deployment, security and testing guides, ADR 007, troubleshooting and `scripts/graph_stage.py`. The API contracts, 23 Prisma models and applied SQL files remained unchanged.
+- `make models`, `make contracts`, `make check` and `make integration` passed. Formatting, lint, types, builds, Compose config, Prisma validation and schema drift, generated contracts, 7/7 Node tests, 2/2 Python tests and 10/10 API integration tests passed. PostgreSQL 14.17 disposable clusters passed clean and repeat migrations, double seed, grants, constraint checks, populated 001 upgrade and drift rejection.
+- Standalone checks passed for fresh, legacy and existing-URL setup and rerun. Two temporary SCRAM clusters used file-only configuration, percent-encoded passwords and nondefault loopback ports. Direct and separate migration logins each migrated twice. The compiled API returned live and ready 200 for both. File-only Prisma diff reported no difference. Offline validation worked without a file. Five malformed or incomplete migration configurations were rejected without disclosing credentials.
+- Docker was available for this update. An isolated PostgreSQL 17.10 development stack passed `make start`, `make smoke`, `make status`, `make migrate`, repeat smoke and status, and `make stop`. Both endpoints returned 200 before and after migration. A second run using a fresh generated file and an in-memory Compose database also returned 200 on both routes before and after a repeat migration. Production API and worker images built locally. Both isolated test stacks are stopped. Persistent volumes were preserved.
+- Regenerated `graphify-out/GRAPH_REPORT.md`, `graph.json` and offline `graph.html` from 22 supported code files and 25 documents. Verified 257 nodes, 669 edges and 10 communities, source paths, endpoints, credential exclusion, JavaScript syntax and local queries for readiness and DATABASE_URL. Agent token usage was unavailable. No browser interaction was tested.
+
+No customer database or external provider was contacted. Hosted database privileges and TLS, SMTP, Caddy, Oracle performance and remote CI remain unverified. Confirm role management privileges before migrating an existing installation. The next product gate remains the consented CPU transcription proof of concept. No deployment, commit or push.
+
+## Database, identity and security handoff (historical)
 
 Completed the requested PostgreSQL, Prisma ORM, account and device API foundation before the audio proof of concept. The PRD remains unchanged. No automatic deployment, commit or push. The working directory has no Git metadata.
 

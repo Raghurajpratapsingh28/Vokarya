@@ -13,6 +13,8 @@ api/src/server.ts
 api/src/auth/test-mail.ts
 api/src/auth/identity.ts
 api/src/db/client.ts
+api/src/db/url.ts
+scripts/migrate.ts
 api/src/db/owner.ts
 api/src/routes.ts
 api/src/errors.ts

@@ -15,15 +15,34 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
         k: v
         for k, v in os.environ.items()
         if not k.startswith(
-            ("PG", "SMTP", "AUTH_", "BETTER_AUTH", "MAIL_", "CORS_", "TRUST_PROXY")
+            (
+                "DATABASE_URL",
+                "MIGRATION_",
+                "PENDANT_",
+                "POSTGRES_",
+                "PG",
+                "SMTP",
+                "AUTH_",
+                "BETTER_AUTH",
+                "MAIL_",
+                "CORS_",
+                "TRUST_PROXY",
+            )
         )
     }
+    runtime_password = secrets.token_hex(32)
+
+    def connection(user, db):
+        return f"postgresql://{user}@localhost:5432/{db}?host={tmp}&schema=public"
+
     env.update(
         PGHOST=tmp,
         PGUSER="postgres",
         PGDATABASE="pendant",
         PGPORT="5432",
-        API_DB_PASSWORD=secrets.token_hex(32),
+        DATABASE_URL=connection(f"pendant_api:{runtime_password}", "pendant"),
+        MIGRATION_USER="postgres",
+        MIGRATION_PASSWORD=secrets.token_hex(32),
         AUTH_SECRET=secrets.token_hex(32),
         NODE_ENV="test",
     )
@@ -58,9 +77,8 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
         run("psql", "-X", "-f", "db/seed.sql")
         if sql("SELECT count(*) FROM user_settings") != "2":
             raise RuntimeError("Seed settings failed")
-        env["PENDANT_INTROSPECTION_URL"] = (
-            f"postgresql://postgres@localhost:5432/pendant?host={tmp}"
-        )
+        runtime_url = env["DATABASE_URL"]
+        env["DATABASE_URL"] = connection("postgres", "pendant")
         if "--write" in sys.argv:
             run("node_modules/.bin/prisma", "db", "pull")
         else:
@@ -74,6 +92,7 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 "--exit-code",
             )
         if "--write" not in sys.argv:
+            env["DATABASE_URL"] = runtime_url
             tests = subprocess.run(
                 [
                     "node",
@@ -94,7 +113,8 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                     "My pendant",
                     "Bearer ",
                     env["AUTH_SECRET"],
-                    env["API_DB_PASSWORD"],
+                    runtime_password,
+                    env["MIGRATION_PASSWORD"],
                 ]
             ):
                 raise RuntimeError("Sensitive output in integration tests")
@@ -102,11 +122,25 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
             tests.check_returncode()
         env["PGDATABASE"] = "upgrade"
         run("createdb", "upgrade")
-        old = base / "v1"
+        env["DATABASE_URL"] = connection("postgres", "upgrade")
+        env["MIGRATION_USER"] = ""
+        env["MIGRATION_PASSWORD"] = ""
+        old = base / "v1" / "db"
+        for source in ("scripts/migrate.ts", "api/src/db/url.ts"):
+            target = old.parent / source
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source, target)
         (old / "migrations").mkdir(parents=True)
         shutil.copy("db/migrate.sh", old)
         shutil.copy("db/migrations/001_jobs.sql", old / "migrations")
-        run("sh", old / "migrate.sh")
+        # Exercise a URL loaded only from a temporary .env, with no inherited PG target.
+        (old.parent / ".env").write_text("DATABASE_URL=" + env["DATABASE_URL"] + "\n")
+        isolated = {
+            k: v
+            for k, v in env.items()
+            if not k.startswith(("PG", "DATABASE_URL", "MIGRATION_"))
+        }
+        subprocess.run(["sh", old / "migrate.sh"], env=isolated, check=True)
         key = sql(
             "INSERT INTO jobs(user_id,type,target_id,idempotency_key) VALUES(gen_random_uuid(),'transcribe',gen_random_uuid(),'legacy') RETURNING id"
         )[0:36]

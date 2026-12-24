@@ -5,6 +5,8 @@
 !package.json
 !package-lock.json
 !tsconfig*.json
+!scripts/
+!scripts/migrate.ts
 !api/
 !api/src/
 !api/src/**/*.ts

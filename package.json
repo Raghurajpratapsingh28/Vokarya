@@ -14,7 +14,8 @@
     "test": "node --experimental-strip-types --test api/test/*.test.ts",
     "start": "node dist/api/src/server.js",
     "generate": "prisma generate",
-    "validate": "prisma validate"
+    "validate": "prisma validate",
+    "migrate": "node --experimental-strip-types scripts/migrate.ts"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "1.7.32",
