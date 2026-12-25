@@ -45,7 +45,13 @@ export const settings = object({
 export const settingsResult = object({ ...settings.properties, revision: T.Integer() });
 export const settingsPatch = T.Partial(settings, { minProperties: 1, additionalProperties: false });
 export type SettingsPatch = Static<typeof settingsPatch>;
-export const tracking = object({ id, status: T.String(), createdAt: time });
+export const tracking = object({
+  id,
+  status: T.String(),
+  createdAt: time,
+  expiresAt: T.Optional(T.Union([time, T.Null()])),
+  offlineCleanupPending: T.Optional(T.Boolean()),
+});
 export const deletion = object({ confirm: T.Literal(true) });
 export const challengeRequest = object({ hardwareId: id });
 export const challenge = object({ id, message: T.String(), expiresAt: time });
@@ -116,6 +122,8 @@ export const clip = object({
   localDate: T.String({ format: 'date' }),
   createdAt: time,
   uploadedBytes: bytes,
+  audioRetained: T.Boolean(),
+  transcriptExpired: T.Boolean(),
   ingestion: T.Union(['uploading', 'expired', 'stored'].map((value) => T.Literal(value))),
   transcription: T.Union(
     ['not_queued', ...jobContract.properties.status.enum].map((value) => T.Literal(value)),
@@ -157,6 +165,7 @@ export const correction = object({
 });
 export const fact = object({
   category: T.String(),
+  userEdited: T.Optional(T.Boolean()),
   text: T.String(),
   quote: T.String(),
   segmentId: id,
@@ -191,21 +200,11 @@ export const notes = object({
   nextCursor: nullable(id),
 });
 export const byDay = object({ day: T.String({ format: 'date' }) });
-export const journal = object({
-  day: T.String(),
-  timezone: T.String(),
-  state: T.String(),
-  version: T.Integer(),
-  closed: T.Boolean(),
-  summary: T.String(),
-  hours: T.Array(
-    object({ hour: T.Integer(), timezone: T.String(), version: T.Integer(), items: T.Array(fact) }),
-  ),
-  edited: T.Boolean(),
-  userContent: nullable(T.Record(T.String(), T.Unknown())),
-});
-export type Journal = Static<typeof journal>;
 export const candidate = object({
+  version: T.Integer(),
+  description: nullable(T.String()),
+  completedAt: nullable(time),
+  evidenceInvalidated: T.Boolean(),
   id,
   title: T.String(),
   owner: T.String(),
@@ -221,6 +220,22 @@ export const candidate = object({
   dueAt: nullable(time),
   uncertainty: nullable(T.String()),
 });
+export const journal = object({
+  completed: T.Array(candidate),
+  upcoming: T.Array(candidate),
+  day: T.String(),
+  timezone: T.String(),
+  state: T.String(),
+  version: T.Integer(),
+  closed: T.Boolean(),
+  summary: T.String(),
+  hours: T.Array(
+    object({ hour: T.Integer(), timezone: T.String(), version: T.Integer(), items: T.Array(fact) }),
+  ),
+  edited: T.Boolean(),
+  userContent: nullable(T.Record(T.String(), T.Unknown())),
+});
+export type Journal = Static<typeof journal>;
 export const usage = object({
   month: T.String(),
   inputTokens: T.Integer(),
@@ -229,3 +244,190 @@ export const usage = object({
   heldMicros: T.Integer(),
   paused: T.Boolean(),
 });
+
+const day = byDay.properties.day;
+const version = correction.properties.version;
+const zone = startClip.properties.captureTimezone;
+const text = (size: number) => T.String({ maxLength: size, pattern: '^[^\\x00]*\\S[^\\x00]*$' });
+const label = text(240);
+const keyword = text(128);
+const choice = <V extends string>(...values: V[]) => T.Union(values.map((v) => T.Literal(v)));
+export const range = object({ ...page.properties, from: T.Optional(day), to: T.Optional(day) });
+export type Range = Static<typeof range>;
+export const pointQuery = object({
+  ...range.properties,
+  conversationId: T.Optional(id),
+  bookmarked: T.Optional(choice('true', 'false')),
+});
+export type PointQuery = Static<typeof pointQuery>;
+export const point = object({
+  id,
+  version,
+  day,
+  conversationId: id,
+  text: T.String(),
+  bookmarked: T.Boolean(),
+  segmentId: id,
+  transcriptId: id,
+  recordingId: id,
+  capture: time,
+  quote: T.String(),
+});
+export const pointEdit = T.Object(
+  { version, text: T.Optional(text(2000)), bookmarked: T.Optional(T.Boolean()) },
+  { minProperties: 2, additionalProperties: false },
+);
+export type PointEdit = Static<typeof pointEdit>;
+export const editTitle = object({ version, title: label });
+export const editJournal = object({
+  version,
+  text: T.String({ maxLength: 8000, pattern: '^[^\\x00]*$' }),
+});
+export const checkVersion = object({ version });
+export const updated = object({ version });
+export const transcriptEdit = object({ ...correction.properties, segmentId: id });
+export const conversation = object({
+  id,
+  title: T.String(),
+  titleVersion: version,
+  version,
+  startsAt: time,
+  endsAt: nullable(time),
+  state: T.String(),
+  aiProcessing: T.String(),
+  recordingCount: T.Integer(),
+  languages: T.Array(T.String()),
+});
+export const conversationDetail = object({
+  ...conversation.properties,
+  sources: T.Array(
+    object({
+      recordingId: id,
+      transcriptId: id,
+      version,
+      quality: T.String(),
+      captureStartAt: time,
+      transcription: T.String(),
+      aiProcessing: T.String(),
+    }),
+  ),
+});
+export const dayEntry = object({
+  id,
+  day,
+  state: T.String(),
+  version,
+  timezone: zone,
+  edited: T.Boolean(),
+  summary: T.String(),
+});
+const priority = choice('low', 'normal', 'high');
+const fields = {
+  description: T.Optional(nullable(T.String({ maxLength: 3000, pattern: '^[^\\x00]*$' }))),
+  owner: T.Optional(text(80)),
+  priority: T.Optional(priority),
+  deadline: T.Optional(
+    nullable(
+      object({
+        date: day,
+        through: T.Optional(day),
+        time: T.Optional(T.String({ pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' })),
+        timezone: zone,
+      }),
+    ),
+  ),
+};
+export const newTask = object({ title: label, ...fields });
+export const editTask = T.Object(
+  {
+    version,
+    title: T.Optional(label),
+    ...fields,
+    status: T.Optional(choice('confirmed', 'cancelled', 'completed', 'dismissed')),
+    acknowledgeInvalidation: T.Optional(T.Literal(true)),
+  },
+  { additionalProperties: false, minProperties: 2 },
+);
+export type NewTask = Static<typeof newTask>;
+export type EditTask = Static<typeof editTask>;
+export const taskQuery = object({
+  ...range.properties,
+  priority: T.Optional(priority),
+  status: T.Optional(choice('suggested', 'confirmed', 'cancelled', 'completed', 'dismissed')),
+  filter: T.Optional(
+    choice('today', 'tomorrow', 'this_week', 'upcoming', 'no_date', 'completed', 'candidates'),
+  ),
+  q: T.Optional(keyword),
+});
+export type TaskQuery = Static<typeof taskQuery>;
+export const schedule = object({ scheduledAt: time, timezone: zone });
+export const reschedule = object({ version, ...schedule.properties });
+export type Schedule = Static<typeof schedule>;
+export const reminder = object({
+  id,
+  taskId: id,
+  version,
+  status: T.String(),
+  scheduledAt: time,
+  timezone: zone,
+  sentAt: nullable(time),
+  message: T.String(),
+});
+export const reminderQuery = object({
+  ...page.properties,
+  taskId: T.Optional(id),
+  status: T.Optional(choice('scheduled', 'sent', 'cancelled', 'failed')),
+});
+export type ReminderQuery = Static<typeof reminderQuery>;
+export const home = object({
+  day,
+  timezone: zone,
+  device: nullable(device),
+  sync: object({
+    uploading: T.Integer(),
+    stored: T.Integer(),
+    transcribing: T.Integer(),
+    extracting: T.Integer(),
+    failed: T.Integer(),
+  }),
+  summary: T.String(),
+  state: T.String(),
+  highlights: T.Array(point),
+  upcoming: T.Array(candidate),
+});
+const opaque = T.String({ pattern: '^[a-z]+:[0-9a-f-]{36}$' });
+export const searchQuery = object({ ...range.properties, cursor: T.Optional(opaque), q: keyword });
+export type SearchQuery = Static<typeof searchQuery>;
+export const hit = object({
+  id,
+  kind: T.String(),
+  day: nullable(day),
+  text: T.String(),
+  conversationId: nullable(id),
+  recordingId: nullable(id),
+});
+export const results = object({ items: T.Array(hit), nextCursor: nullable(opaque) });
+export const history = object({ version: T.Optional(T.String({ pattern: '^[1-9][0-9]{0,8}$' })) });
+export const issueGrant = object({ format: choice('markdown', 'json'), day: T.Optional(day) });
+export type Grant = Static<typeof issueGrant>;
+export const ticket = object({ token: T.String(), expiresAt: time });
+export const download = object({
+  token: T.String({ pattern: '^[A-Za-z0-9_-]{43}$' }),
+  cursor: T.Optional(T.String({ pattern: '^[a-z]+:[0-9a-f-]{36}$' })),
+});
+export const removal = object({
+  ok: T.Boolean(),
+  removalId: id,
+  offlineCleanupPending: T.Boolean(),
+});
+export const removalState = object({
+  id,
+  kind: T.String(),
+  targetId: id,
+  status: T.String(),
+  createdAt: time,
+  completedAt: nullable(time),
+  offlineCleanupPending: T.Boolean(),
+});
+
+export const conversationText = object({ ...list(transcript).properties, version });

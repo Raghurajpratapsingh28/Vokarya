@@ -1,0 +1,9 @@
+# 009 · Companion delivery, exports and verification
+
+Accepted for P0. Keep a single API maintenance loop and PostgreSQL as the durable schedule and owner-serialization boundary. A reminder belongs to one user-confirmed task and one UTC instant. The client selects the instant explicitly. The authenticated inbox works with no new service. An operator may authorize a generic HTTPS wake relay. A relayed request contains only a reminder ID, recipient account UUID and generic message. Require downstream idempotency and documented handling of routing identifiers. No provider is provisioned. Native push registration, OS scheduling and delivery receipts remain mobile integration work. No dependency on FCM, Redis or an always-connected phone.
+
+Private export pages are rendered from current owner-visible rows under the session lock. A random five-minute credential goes in the request body, with only its digest stored. This avoids a second unwatched copy of private data on disk. There is no immutable snapshot across requests. Clients should restart after a concurrent change. Invalidate authorization on expiry, session revocation or account deletion.
+
+Use separate task edit and projection versions, immutable transcript corrections, PostgreSQL simple keyword indexes and tombstones for removed suggestions. Delete files through the existing private-volume reconciler. Unknown legacy paths block account finalization pending review. Backups remain an independent retention boundary. The optional Bash and GnuPG helper streams a PostgreSQL custom dump to a locally provisioned encryption recipient. Keep recovery keys separately.
+
+Pin Ajv 8.20.0 and ajv-formats 3.0.1 as direct development dependencies. The integration harness checks real serialized responses against generated OpenAPI and fails for missing operations. No new runtime package or remote validation service is needed.

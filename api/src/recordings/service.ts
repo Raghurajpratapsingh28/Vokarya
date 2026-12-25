@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import type { Page, StartClip } from '../../../contracts/schema.ts';
 import contract from '../../../contracts/jobs.json' with { type: 'json' };
+import type { Range, StartClip } from '../../../contracts/schema.ts';
 import type { Principal } from '../auth/identity.ts';
 import { asOwner } from '../db/owner.ts';
 import { failure } from '../errors.ts';
+import { bounds } from '../memory/common.ts';
 import type { ClipStorage } from './volume.ts';
 
 type Tx = Prisma.TransactionClient;
@@ -68,6 +69,8 @@ function present(row: Row) {
   const job = row.jobs.find((j) => j.idempotency_key === key(row.id));
   return {
     id: row.id,
+    audioRetained: row.status === 'stored' && !row.purged_at && !row.audio_expired_at,
+    transcriptExpired: !!row.transcript_expired_at,
     deviceId: row.device_id,
     clipId: row.clip_id,
     sessionId: row.capture_session_id as string,
@@ -117,6 +120,7 @@ async function publish(tx: Tx, storage: ClipStorage, row: Row) {
   const { id, user_id } = row;
   if (row.status === 'stored') {
     if (!row.jobs.some((j) => j.idempotency_key === key(id))) throw failure(503, 'job_missing');
+    if (row.audio_expired_at) throw failure(409, 'audio_expired');
     await storage.verify(row);
     return present(row);
   }
@@ -268,11 +272,11 @@ export function recordingService(
     detail(actor: Principal, id: string) {
       return asOwner(db, actor, async (tx, user_id) => {
         const row = await authorized(tx, user_id, id);
-        if (row.status === 'stored') return publish(tx, storage, row);
+        if (row.status === 'stored' && !row.audio_expired_at) return publish(tx, storage, row);
         return present(row);
       });
     },
-    list(actor: Principal, page: Page) {
+    list(actor: Principal, page: Range) {
       return asOwner(db, actor, async (tx, user_id) => {
         const size = Number(page.limit ?? 20);
         const cursor = page.cursor ? await authorized(tx, user_id, page.cursor) : undefined;
@@ -281,6 +285,7 @@ export function recordingService(
             user_id,
             deleted_at: null,
             capture_session_id: { not: null },
+            local_date: bounds(page),
             OR: cursor
               ? [
                   { capture_start_at: { lt: cursor.capture_start_at } },
@@ -303,6 +308,7 @@ export function recordingService(
         const row = await authorized(tx, user_id, id);
         await permit(tx, user_id, row.device_id);
         if (row.status !== 'stored') throw failure(409, 'not_retryable');
+        if (row.audio_expired_at) throw failure(409, 'audio_expired');
         await storage.verify(row);
         const changed = await tx.jobs.updateMany({
           where: {
@@ -342,7 +348,10 @@ export function recordingService(
           where: { id, user_id },
           data: { status: 'deleted', deleted_at: new Date(), ai_status: 'cancelled', ...touch() },
         });
-        return { ok: true };
+        const log = await tx.removal_log.findFirstOrThrow({
+          where: { user_id, target_id: id, kind: 'recording' },
+        });
+        return { ok: true, removalId: log.id, offlineCleanupPending: true };
       });
     },
   };
@@ -364,6 +373,7 @@ export async function reconcile(
     purged_at: null,
     OR: [
       { status: 'deleted' },
+      { status: 'stored', audio_expired_at: { not: null } },
       { status: 'uploading', touched_at: { lt: stale } },
       {
         status: 'uploading',
@@ -391,6 +401,14 @@ export async function reconcile(
           include: includeJob,
         });
         if (!row) return;
+        if (row.status === 'stored' && row.audio_expired_at) {
+          await storage.remove(row);
+          await tx.recordings.update({
+            where: { id, user_id },
+            data: { purged_at: new Date(), ...touch() },
+          });
+          return;
+        }
         if (row.status === 'uploading' && (await storage.finalized(row))) {
           try {
             await permit(tx, user_id, row.device_id);

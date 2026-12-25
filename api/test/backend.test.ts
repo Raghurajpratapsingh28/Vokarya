@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.ts';
-import { loadConfig, securityConfig } from '../src/config.ts';
 import { createTestMailbox } from '../src/auth/test-mail.ts';
+import { loadConfig, securityConfig } from '../src/config.ts';
+import { instant } from '../src/memory/common.ts';
+import { notificationAdapter } from '../src/memory/reminders.ts';
 
 const valid = { DATABASE_URL: 'postgresql://pendant_api@db:5432/pendant' };
 test('defaults are loopback and a small non-admin pool', () => {
@@ -115,4 +117,23 @@ test('DATABASE_URL preserves encoded credentials, database, port and TLS options
   assert.equal(config.database.connectionString, DATABASE_URL);
   assert.equal(config.database.max, 3);
   assert.equal(config.database.statement_timeout, 1500);
+});
+
+test('a relay requires an explicit switch and a configured HTTPS provider', () => {
+  assert.equal(notificationAdapter({}), undefined);
+  assert.throws(() => notificationAdapter({ NOTIFICATION_RELAY_ENABLED: 'true' }));
+  assert.throws(() =>
+    notificationAdapter({
+      NOTIFICATION_RELAY_ENABLED: 'true',
+      NOTIFICATION_RELAY_URL: 'http://example.invalid',
+    }),
+  );
+});
+test('reject DST gaps and folds and preserve non-hour offsets', () => {
+  assert.throws(() => instant('2026-03-08', '02:30', 'America/New_York'));
+  assert.throws(() => instant('2026-11-01', '01:30', 'America/New_York'));
+  assert.equal(
+    instant('2026-01-01', '00:00', 'Asia/Kathmandu').toISOString(),
+    '2025-12-31T18:15:00.000Z',
+  );
 });

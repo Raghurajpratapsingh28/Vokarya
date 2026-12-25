@@ -59,6 +59,7 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
         return f"postgresql://{user}@localhost:5432/{db}?host={tmp}&schema=public"
 
     env.update(
+        PENDANT_PYTHON=sys.executable,
         PGHOST=tmp,
         PGUSER="postgres",
         PGDATABASE="pendant",

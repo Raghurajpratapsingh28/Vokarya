@@ -9,6 +9,8 @@ import { createIdentity } from '../src/auth/identity.ts';
 import { createTestMailbox } from '../src/auth/test-mail.ts';
 import { loadConfig, securityConfig } from '../src/config.ts';
 import { database, readiness } from '../src/db/client.ts';
+import { exerciseCompanion } from './companion.ts';
+import { checkContracts, verifyCoverage } from './contracts.ts';
 import { exerciseRecordings } from './recordings.ts';
 
 const host = process.env.PGHOST;
@@ -28,6 +30,7 @@ const mail = createTestMailbox();
 const config = securityConfig({ ...process.env, CORS_ORIGINS: 'https://app.example.invalid' });
 const identity = createIdentity(db, config, mail);
 const app = createApp(() => readiness(db), { db, config, identity });
+checkContracts(app);
 before(async () => {
   await app.ready();
 });
@@ -478,4 +481,15 @@ test('notes, immutable corrections, transcripts, tasks, journals and usage are o
   assert.equal((await get('/tasks', 200, b)).items.length, 0);
   assert.equal((await get('/ai/usage')).heldMicros, 100);
   assert.equal((await get('/ai/usage', 200, b)).heldMicros, 0);
+});
+
+test('P0 companion lifecycle through private storage and both workers', async (t) => {
+  const a = await login('memory-a@example.invalid', '127.0.6.1');
+  const b = await login('memory-b@example.invalid', '127.0.6.2');
+  await exerciseCompanion(t, { db, identity, config }, admin, a, b);
+});
+
+test('all OpenAPI operations return a schema-valid successful response', async () => {
+  await app.inject({ url: '/health/ready' });
+  verifyCoverage();
 });

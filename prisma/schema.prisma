@@ -28,6 +28,7 @@ model accounts {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model ai_extractions {
   id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id           String        @db.Uuid
@@ -62,6 +63,7 @@ model conversation_recordings {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model conversations {
   id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id                 String                    @db.Uuid
@@ -70,6 +72,7 @@ model conversations {
   ends_at                 DateTime?                 @db.Timestamptz(6)
   status                  String
   revision                Int                       @default(1)
+  title_version           Int                       @default(1)
   ai_extractions          ai_extractions[]
   conversation_recordings conversation_recordings[]
   users                   users                     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -81,6 +84,7 @@ model conversations {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model daily_journals {
   id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id          String    @db.Uuid
@@ -145,6 +149,10 @@ model export_requests {
   revision    Int       @default(1)
   created_at  DateTime  @default(now()) @db.Timestamptz(6)
   updated_at  DateTime  @default(now()) @db.Timestamptz(6)
+  grant_hash  String?
+  session_id  String?   @db.Uuid
+  local_date  DateTime? @db.Date
+  format      String?
   users       users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([user_id, id], map: "exports_owner")
@@ -160,6 +168,7 @@ model hardware_keys {
   pairing_challenges pairing_challenges[]
 }
 
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model important_points {
   id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id             String              @db.Uuid
@@ -170,6 +179,7 @@ model important_points {
   bookmarked          Boolean             @default(false)
   revision            Int                 @default(1)
   evidence_key        String?
+  removed_at          DateTime?           @db.Timestamptz(6)
   conversations       conversations       @relation(fields: [user_id, conversation_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
   transcript_segments transcript_segments @relation(fields: [user_id, source_segment_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -259,6 +269,8 @@ model recordings {
   touched_at              DateTime                 @default(now()) @db.Timestamptz(6)
   ai_status               String                   @default("not_requested")
   purged_at               DateTime?                @db.Timestamptz(6)
+  audio_expired_at        DateTime?                @db.Timestamptz(6)
+  transcript_expired_at   DateTime?                @db.Timestamptz(6)
   conversation_recordings conversation_recordings?
   jobs                    jobs[]
   devices                 devices                  @relation(fields: [user_id, device_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
@@ -275,18 +287,24 @@ model recordings {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model reminders {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id      String   @db.Uuid
-  task_id      String   @db.Uuid
-  scheduled_at DateTime @db.Timestamptz(6)
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String    @db.Uuid
+  task_id      String    @db.Uuid
+  scheduled_at DateTime  @db.Timestamptz(6)
   status       String
   dedupe_key   String
-  revision     Int      @default(1)
-  tasks        tasks    @relation(fields: [user_id, task_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  revision     Int       @default(1)
+  timezone     String    @default("Asia/Kolkata")
+  attempts     Int       @default(0)
+  retry_at     DateTime? @db.Timestamptz(6)
+  sent_at      DateTime? @db.Timestamptz(6)
+  read_at      DateTime? @db.Timestamptz(6)
+  tasks        tasks     @relation(fields: [user_id, task_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([task_id, scheduled_at])
   @@unique([user_id, dedupe_key])
   @@index([scheduled_at], map: "reminders_due", where: raw("(status = 'scheduled'::text)"))
+  @@index([user_id, task_id, status], map: "reminders_owner")
 }
 
 model schema_migrations {
@@ -312,6 +330,7 @@ model sessions {
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model tasks {
   id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id             String               @db.Uuid
@@ -335,6 +354,10 @@ model tasks {
   suggestion_kind     String?
   evidence            Json?
   edited_at           DateTime?            @db.Timestamptz(6)
+  version             Int                  @default(1)
+  completed_at        DateTime?            @db.Timestamptz(6)
+  removed_at          DateTime?            @db.Timestamptz(6)
+  invalidated_at      DateTime?            @db.Timestamptz(6)
   reminders           reminders[]
   ai_extractions      ai_extractions?      @relation(fields: [user_id, extraction_id], references: [user_id, id], onDelete: NoAction, onUpdate: NoAction)
   users               users                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -343,9 +366,11 @@ model tasks {
   @@unique([user_id, evidence_key])
   @@unique([user_id, id])
   @@index([user_id, status, due_local_date, id], map: "tasks_due")
+  @@index([user_id, status, id], map: "tasks_owner_status")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model transcript_segments {
   id                    String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id               String             @db.Uuid
@@ -367,6 +392,7 @@ model transcript_segments {
   @@unique([user_id, id])
   @@unique([transcript_id, ordinal])
   @@index([transcript_id, start_offset_ms], map: "segments_order")
+  @@index([user_id, id, transcript_id], map: "segments_owner")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -388,6 +414,7 @@ model transcripts {
   @@unique([recording_id, version])
   @@unique([user_id, id])
   @@unique([user_id, recording_id, id])
+  @@index([user_id, recording_id, created_at], map: "expiry_sources")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -427,6 +454,7 @@ model users {
   jobs                  jobs[]
   journal_dirty         journal_dirty[]
   recordings            recordings[]
+  removal_log           removal_log[]
   sessions              sessions[]
   tasks                 tasks[]
   user_settings         user_settings?
@@ -501,4 +529,19 @@ model journal_dirty {
 
   @@id([user_id, local_date])
   @@index([run_at], map: "journal_due")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model removal_log {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String    @db.Uuid
+  kind          String
+  target_id     String    @db.Uuid
+  recording_ids String[]  @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  completed_at  DateTime? @db.Timestamptz(6)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, kind, target_id])
+  @@index([created_at], map: "removals_pending", where: raw("(completed_at IS NULL)"))
 }

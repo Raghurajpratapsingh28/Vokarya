@@ -65,7 +65,14 @@ BEGIN
     RAISE EXCEPTION 'Duplicate journal accepted';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
-  INSERT INTO tasks(id,user_id,title,status) VALUES(task,owner_id,'test','confirmed');
+  INSERT INTO tasks(id,user_id,title,status) VALUES(task,owner_id,'test','suggested');
+  UPDATE user_settings SET notifications=true WHERE user_id=owner_id;
+  BEGIN
+    INSERT INTO reminders(user_id,task_id,scheduled_at,dedupe_key,status) VALUES(owner_id,task,now(),'early','scheduled');
+    RAISE EXCEPTION 'Suggested task accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE tasks SET status='confirmed' WHERE user_id=owner_id AND id=task;
   BEGIN
     INSERT INTO reminders(user_id,task_id,scheduled_at,dedupe_key,status) VALUES(other_id,task,now(),'one','scheduled');
     RAISE EXCEPTION 'Foreign task accepted';

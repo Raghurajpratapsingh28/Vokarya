@@ -11,9 +11,10 @@ import { createApp, type Services } from '../src/app.ts';
 import { metrics } from '../src/recordings/maintenance.ts';
 import { reconcile } from '../src/recordings/service.ts';
 import { privateVolume } from '../src/recordings/volume.ts';
+import { checkContracts } from './contracts.ts';
 
 // Deterministic silence in memory. No customer files or media decoder.
-function fixture(ms: number, pcm = true) {
+export function fixture(ms: number, pcm = true) {
   const samples = 16 * ms;
   const width = pcm ? 2 : 1;
   const index = pcm ? 36 : 50;
@@ -53,6 +54,7 @@ export async function exerciseRecordings(
   const storage = { ...volume };
   const limits = { quotaBytes: 100000000, maxActive: 100, maxOpen: 20 };
   const app = createApp(async () => {}, { ...services, storage, limits });
+  checkContracts(app);
   t.after(() => app.close());
   const base = await app.listen({ host: '127.0.0.1', port: 0 });
   const auth = (session: string) => ({ authorization: `Bearer ${session}` });

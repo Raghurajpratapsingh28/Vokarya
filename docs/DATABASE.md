@@ -1,6 +1,6 @@
 # PostgreSQL and Prisma
 
-[Prisma schema](../prisma/schema.prisma) contains the 27 models read from a freshly migrated cluster. Prisma Client 7.10.1 and `@prisma/adapter-pg` supply the runtime data layer for Better Auth, account operations, devices, readiness and transactions. The versioned [SQL files](../db/migrations/) own DDL. See [ADR 007](adr/007-prisma.md).
+[Prisma schema](../prisma/schema.prisma) contains the 28 models read from a freshly migrated cluster. Prisma Client 7.10.1 and `@prisma/adapter-pg` supply the runtime data layer for Better Auth, account operations, devices, readiness and transactions. The versioned [SQL files](../db/migrations/) own DDL. See [ADR 007](adr/007-prisma.md).
 
 | Migration | Responsibility |
 |---|---|
@@ -11,6 +11,7 @@
 | 005_ingestion | Reservations, capture sessions, file cleanup, AI state, leases, queue functions, consent cancellation and grants |
 | 006_transcription | Fenced speech writes, segment times and quality, versioned conversation sources and extraction invalidation |
 | 007_notes | Text worker role and lease checks, usage holds, incremental parts, corrections, hourly notes and journal invalidation |
+| 008_companion | Edit versions, search, delivery guards, export grants, cleanup receipts and erasure |
 
 ## Implemented ERD
 
@@ -23,6 +24,7 @@ erDiagram
   hardware_keys ||--o{ pairing_challenges : verifies
   hardware_keys ||--o{ devices : binds
   users ||--o{ devices : owns
+  users ||--o{ removal_log : tracks
   users ||--o{ export_requests : requests
   users o|--o| deletion_requests : tracks
   devices ||--o{ recordings : captures
@@ -159,16 +161,24 @@ The API inserts a transcribe job with key `transcribe:v1:<recording UUID>` insid
 
 ## Transcript evidence and grouping
 
-The job key `transcribe:vN:<recording UUID>` requests a positive transcript version. The API starts at 1. A future explicit reprocessing flow must request the next contiguous version. Retrying a failed attempt keeps the same version. Switching model weights never automatically rewrites historical results.
+The job key `transcribe:vN:<recording UUID>` requests a positive transcript version. The API starts at 1. New recognition must use the next contiguous version. The user reprocessing endpoint reruns extraction against the current text. Retrying a failed attempt keeps the same version. Switching model weights never automatically rewrites historical results.
 
 The worker calls `speech_source` using the current job and token. Inference holds no database transaction. The restricted `publish_speech` function locks the same user as the API and rechecks the live job, version, recording and consent. An existing equal or newer result cannot be replaced. New rows have ordered zero-based ordinals, offsets relative to original audio, absolute UTC times from the capture instant, language probability and model identity. Read the original text in ordinal order. Never assign a speaker from language detection. The lease must still win `finish_job` before commit. Failed or cancelled work leaves no partial evidence. The optional columns preserve historical rows.
 
 Group by user, binding and capture session. Gaps of up to five minutes from one clip's end to the next start connect clips. Order by capture time and recording ID. A delayed bridge keeps the earliest group's ID, moves the links and retires merged groups. Each active membership pins the exact transcript through a composite owner, recording and transcript FK. A new result increments the conversation revision and invalidates superseded extractions. Titles start empty.
 
-An opted-in group with ready speech gets one local `extract:v1:<conversation UUID>:<revision>` job. Only ready sources are eligible. The text worker rechecks the revision, current consent, operator switch, budget, quality and live source IDs. Deleting a recording removes its live membership and invalidates pending extraction. Remaining groups become incomplete pending review or regrouping. Historical transcript erasure and backup expiry are separate privacy work.
+An opted-in group with ready speech gets one local `extract:v1:<conversation UUID>:<revision>` job. Only ready sources are eligible. The text worker rechecks the revision, current consent, operator switch, budget, quality and live source IDs. Deleting a recording removes its live membership and invalidates pending extraction. Remaining groups become incomplete pending review or regrouping. Source removal erases historical transcript versions. Backup expiry is separate.
 
 ## Extraction and journal storage
 
 Migration 007 adds the separate `pendant_ai` role with three connection slots. The process uses two connections, one for queue control and one for dispatch, billing and local aggregation. A restricted source function supplies a bounded slice only under a current lease. The owner lock serializes reservation, correction, cancellation and publication. No lock spans the external request. The authenticated API reads evidence through scoped queries and uses `correct_segment` to create an immutable transcript version and rebind its conversation. A correction retains the source quality classification.
 
 `ai_usage` tracks per-attempt reservations, UTC-month spending, actual token categories and pricing snapshots. `ai_parts` stores validated facts keyed by transcript and starting ordinal. `current_parts` joins only live memberships. The AI extraction row stores a revision manifest. A source change invalidates superseded manifests and removes replaced parts while keeping transcripts. `journal_dirty` is a coalesced local work list with one wake time per owner and day. `hourly_notes` groups by day, zone and local hour. `daily_journals.generated` remains independent of edited content. See [cost and recomputation rules](AI.md).
+
+## Companion invariants
+
+Migration 008 adds a separately versioned conversation title and task edit counter. Every task write advances `version`, including a worker revision of a pending candidate. `revision` and `edited_at` fence AI replacements of user data. The database cancels unsent reminders on closure, source loss, changed deadlines or notification opt-out and checks eligibility at scheduling and delivery. Session-level API writes and delivery lock the same owner before selecting the schedule. Identity remains unique per task and instant.
+
+`companion_index` is a live view for search and export. Membership and deletion filters gate evidence, current AI results provide title fallbacks and dirty dates withhold stale journals. GIN expressions use simple tokenization on title, segment, point, journal and task text. PostgreSQL owns expression indexes outside Prisma. The API always adds the authenticated owner. SQL search is lexical. Unicode fallback and derived titles may scan visible rows. Measure plans before larger deployments.
+
+Detachment clears old machine-only tasks, marks retained tasks invalidated and cancels pending reminders. Corrected text keeps prior transcript versions for review. Deletion and transcript expiry remove those versions, obsolete point rows and generated day data. Dirty dates rebuild from live sources. `removal_log` stores target IDs and pending recording references, without any text. Account cleanup requires all audio purges, then removes the owner and dependent rows in a transaction and retains the unlinked completion receipt. See [operations](runbooks/companion.md).

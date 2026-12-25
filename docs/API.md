@@ -4,9 +4,9 @@ Use the [OpenAPI 3.1 document](../contracts/openapi.json) and [TypeScript paths 
 
 ## Transport and errors
 
-The development base is `http://127.0.0.1:3000`. Use HTTPS in production. Send JSON for metadata and raw bytes for recording chunks. Additional fields, unrecognized query keys, stringified numeric inputs and supplied user IDs are rejected. JSON bodies are limited to 16 KiB. Binary chunks are limited to 1 MiB. Successful responses are JSON. Request IDs are server-generated UUIDs in `X-Request-ID`. Responses disable caching.
+The development base is `http://127.0.0.1:3000`. Use HTTPS in production. Send JSON for metadata and raw bytes for recording chunks. Additional fields, unrecognized query keys, stringified numeric inputs and supplied user IDs are rejected. JSON bodies are limited to 16 KiB. Binary chunks are limited to 1 MiB. Successful responses are JSON except Markdown attachments. Request IDs are server-generated UUIDs in `X-Request-ID`. Responses disable caching.
 
-Errors use `{"error":"not_found"}` with a stable code. Invalid input or proof returns 400, missing/expired authorization or invalid OTP 401, denied origins or stale authentication 403, missing or inaccessible objects 404, binding conflicts 409, oversized bodies 413, unsupported content types 415, throttling 429 with `Retry-After`, unexpected failures 500 and unavailable mail/auth 503. For list endpoints use `?limit=20&cursor=<last UUID>`. The limit is 1–50. Results use `items` and nullable `nextCursor` ordered by ascending UUID except for the recording timeline. Treat the cursor as opaque. No client query can override the session owner.
+Errors use `{"error":"not_found"}` with a stable code. Invalid input or proof returns 400, missing/expired authorization or invalid OTP 401, denied origins or stale authentication 403, missing or inaccessible objects 404, binding conflicts 409, oversized bodies 413, unsupported content types 415, throttling 429 with `Retry-After`, unexpected failures 500 and unavailable mail/auth 503. For list endpoints use `?limit=20&cursor=<last UUID>`. The limit is 1–50. Results use `items` and nullable `nextCursor` ordered by ascending UUID except for timelines, journals, search and export. Treat the cursor as opaque. No client query can override the session owner.
 
 ## Existing health contract
 
@@ -35,9 +35,9 @@ The readiness check verifies access to migrated job, recording, identity and bin
 | GET `/v1/exports/{id}` | Owner-only export status |
 | DELETE `/v1/account` | Require `{"confirm":true}`. Return 202 and a deletion receipt |
 
-Exports and account deletion require a session created within five minutes. Refreshing an old token does not qualify. Deletion immediately suspends sign-in, revokes sessions, releases bindings, clears consent preferences and cancels pending or ready exports. Warn users about unsynced offline copies. Tracking is implemented. Archive creation, final erasure and backup expiry are future worker tasks.
+Exports and account deletion require a session created within five minutes. Refreshing an old token does not qualify. Deletion immediately suspends sign-in, revokes sessions, releases bindings, clears consent preferences and cancels pending or ready exports. Warn users about unsynced offline copies. Keep the returned deletion request ID for support. The backend finishes account erasure once files have been purged. Device and backup cleanup are separate.
 
-Settings default to `timezone=Asia/Kolkata`, `language=auto` (also `hi` and `en`), `notifications=false`, `recordingAcknowledged=false` and `externalAiOptIn=false`. Audio retention defaults to 7 days (0–3650, with zero intended to remove audio immediately after successful processing). Transcript retention defaults to 365 days (1–3650). The API persists these preferences. Retention enforcement is pending. External processing requires current opt-in, operator enablement and available budget. An acknowledgment does not establish other people's consent.
+Settings default to `timezone=Asia/Kolkata`, `language=auto` (also `hi` and `en`), `notifications=false`, `recordingAcknowledged=false` and `externalAiOptIn=false`. Audio retention defaults to 7 days (0–3650, zero requests deletion on the next sweep after successful transcription). Transcript retention defaults to 365 days (1–3650). The API persists these preferences. The minute sweep applies both preferences. External processing requires current opt-in, operator enablement and available budget. An acknowledgment does not establish other people's consent.
 
 ## Pairing and transfer
 
@@ -107,7 +107,7 @@ POST `/v1/recordings/{id}/finalize` with no body. Expect 200 after file verifica
 
 Visible ingestion states are uploading, expired and stored. Transcription starts at not_queued. AI starts at not_requested. Further job states follow [the queue contract](../contracts/jobs.json). Revisions track recording changes. Poll the job state independently.
 
-`transcription=succeeded` confirms a committed local result. This includes silence and uncertain speech. Transcript quality and text stay in private storage. The v1 recording response exposes job state only. For a ready conversation and an opted-in user, `aiProcessing=queued` means a versioned extraction job awaits the text worker. It pauses when external processing is disabled or over budget. Only opted-in text can leave through this worker. Revocation or deletion invalidates pending work. Terminal worker codes include `too_short`, `unsupported_audio`, `corrupt_audio`, `invalid_storage_key` and `unsupported_source`. Storage and inference retries can report `handler_error` or `lease_expired`. For integrity failures, retain the source and contact the operator before attempting a retry.
+`transcription=succeeded` confirms a committed local result. This includes silence and uncertain speech. Transcript quality and text stay in private storage. The recording response includes job state, audioRetained and transcriptExpired. After intentional audio expiry metadata remains available. A repeated start or finalize returns 409 audio_expired. Never treat an expired row as evidence that a new upload was stored. For a ready conversation and an opted-in user, `aiProcessing=queued` means a versioned extraction job awaits the text worker. It pauses when external processing is disabled or over budget. Only opted-in text can leave through this worker. Revocation or deletion invalidates pending work. Terminal worker codes include `too_short`, `unsupported_audio`, `corrupt_audio`, `invalid_storage_key` and `unsupported_source`. Storage and inference retries can report `handler_error` or `lease_expired`. For integrity failures, retain the source and contact the operator before attempting a retry.
 
 | Response | Client action |
 |---|---|
@@ -120,7 +120,7 @@ Visible ingestion states are uploading, expired and stored. Transcription starts
 
 ## Transcripts, notes, journals and usage
 
-All six operations require a current owner session. Read [the AI evidence contract](AI.md) for validation, time handling and stale results. Private transcript reads are available independently of the external switch, budget and provider health. Treat every returned string as untrusted display data.
+All operations require a current owner session. Read [the AI evidence contract](AI.md) for validation, time handling and stale results. Private transcript reads are available independently of the external switch, budget and provider health. Treat every returned string as untrusted display data.
 
 | Method and path | Contract |
 |---|---|
@@ -132,3 +132,49 @@ All six operations require a current owner session. Read [the AI evidence contra
 | GET `/v1/ai/usage` | UTC month, measured input/output tokens, charged and held micro-INR and budget-paused flag. One rupee equals one million micro-INR |
 
 A recorded statement never constitutes approval of an external action. Transcription results, committed task suggestions and generated notes can become available at different times. An incomplete journal can still contain useful evidence.
+
+## Companion workflows
+
+API v1.1 adds operations and response fields to v1. All paths below start at `/v1` and require the signed bearer. Use the generated client for request and response shapes. On 409 `version_conflict`, fetch the new resource and ask the user to resolve any conflicting edits. Never retry a destructive operation with a silently updated version. A stale segment returns 404 under the older correction contract.
+
+### Today, timeline and navigation
+
+- GET `/today` uses the profile timezone. It returns the paired device or null, sync counts for all known clips, the local day, journal state and summary, five highlights and ten upcoming confirmed tasks. Processing counts include queued and running clips. Failure counts include expired uploads. These counts exclude unsent phone data. Combine with the local queue and show the age of device reports.
+- GET `/recordings`, `/conversations`, `/journals`, `/points`, `/tasks` and `/search` accept inclusive `from` and `to` calendar dates. Example `GET /v1/conversations?from=2026-12-01&to=2026-12-31&limit=10`. Timeline order is descending capture start with a descending UUID tie-breaker. A conversation matches if any member starts within the requested local dates. Journal pages descend by unique day. Task ranges filter deadline start. A missing anchor after a deletion may require restarting pagination. Use the returned cursor verbatim with the original filters. Refresh the first page after synchronization because late clips can move a conversation.
+- GET `/conversations/{id}` gives editable title, `titleVersion`, group `version`, languages and chronological sources with recording IDs, current transcript IDs and versions, quality, transcription and AI states. Fetch evidence from `/conversations/{id}/notes`. PATCH the detail with `{"version":1,"title":"Design review"}` using **titleVersion**. A title change leaves processing intact.
+- GET `/conversations/{id}/transcript` pages through full current transcripts in recording order, default three clips, maximum five per page. Restart on a changed conversation version. Within each recording use segment ordinal, absolute capture times and millisecond offsets. GET `/recordings/{id}/transcript?version=1` opens the original while live. Omit version for current text.
+- PATCH `/transcripts/{id}` accepts `segmentId`, `version` and `text`. It also checks the segment belongs to this transcript. Both correction routes replace the pinned version, clear obsolete results and enqueue eligible extraction under current consent. Inform users of this before saving. Explicit POST `/conversations/{id}/reprocess` with the group `{"version":2}` invalidates cached extraction for this group and returns 202 with the next revision. It can incur a new charge. An opt-out returns 403, no ready speech returns 409. An operator pause leaves eligible work queued. Failed speech uses the recording retry operation.
+- GET `/journals` lists available days. Fetch yesterday or tomorrow using calendar arithmetic in the displayed zone. PATCH `/journals/{day}` accepts `{"version":2,"text":"Review complete"}`. Send at most 8,000 characters within the JSON limit. Display `userContent.text` alongside the generated summary. Hour items include evidence for decisions, ideas and open questions. Day detail includes up to 50 completed tasks and ten upcoming tasks. Use the task API for additional results. Mark pending, incomplete, recomputing or missing days clearly. Only a closed day with all known sources processed can be ready.
+- GET `/points` supports `conversationId` and `bookmarked=true|false`. Follow the original segment, recording and capture references. PATCH `/points/{id}` with the current version and `bookmarked`, `text` or both. DELETE the same resource to hide the point, including from generated point lists after a rerun. Removing a point leaves its source transcript intact. A user annotation may differ from the source quote.
+- GET `/search?q=project&limit=20` searches live conversation titles, current source segments, generated journal summaries, edited notes, points and task title or description. Keywords use PostgreSQL simple token matching with an additional literal Unicode substring check. Results carry type, ID, local date when known and source links. Order is kind then UUID. Search terms are private. Disable request URL collection in proxies, crash reports and analytics.
+
+### Task review and delivery
+
+GET `/tasks` accepts `filter=today|tomorrow|this_week|upcoming|no_date|completed|candidates`, `status`, `priority`, `q`, date range and page parameters. Calendar filters show confirmed tasks whose local deadline or date window overlaps the period. The week runs Monday through Sunday. Upcoming starts today. Completed and candidates select the respective statuses. A plain list includes dismissed and cancelled tasks. Search here also matches owner. GET `/tasks/{id}` opens the task and available evidence.
+
+POST `/tasks` creates a confirmed manual task with 201. Owner defaults to unknown. The client may set me, a name or unknown. A deadline requires an ISO local date and IANA timezone. Supply either a 24-hour local time or an inclusive through date. A nonexistent or repeated DST wall time returns 400. Choose another unambiguous time. Example
+
+```json
+{"title":"Check inventory","description":"Count supplies","owner":"me","priority":"high","deadline":{"date":"2027-01-05","time":"09:30","timezone":"Asia/Kolkata"}}
+```
+
+PATCH `/tasks/{id}` with current version and changed fields only. Set deadline to null to clear it. Confirm with `{"version":1,"status":"confirmed"}`. A suggestion may be confirmed, dismissed or cancelled. A confirmed task can be completed or cancelled. Explicitly setting confirmed reopens a closed task. Edited and confirmed tasks survive reruns. When evidence changes, reviewed tasks can be detached with `evidenceInvalidated=true`. Review the contents before PATCH with `acknowledgeInvalidation=true` and a matching version. DELETE removes a task and suppresses the same suggestion identity. It never deletes the transcript.
+
+POST `/tasks/{id}/reminders` explicitly schedules an absolute instant for a confirmed task. Example
+
+```json
+{"scheduledAt":"2027-01-05T03:30:00Z","timezone":"Asia/Kolkata"}
+```
+
+- Notifications must be enabled. Use a future timestamp with offset. Display the instant in the supplied timezone. A profile timezone change keeps that instant. Duplicate schedules return the same row. One pending schedule is supported per task.
+- GET `/reminders` filters by `taskId` and `status=scheduled|sent|cancelled|failed`. GET with `status=sent` is the private inbox. Persist seen reminder IDs locally and check all pages. PATCH `/reminders/{id}` with the schedule and current version. Save the returned replacement ID. DELETE cancels an unsent schedule. A changed deadline, closed task, evidence invalidation or notification opt-out cancels pending delivery. Reschedule explicitly when needed.
+- Default delivery records a generic message in the inbox. Sent means server delivery to the inbox or acceptance by the optional relay. It cannot certify OS display. The [delivery runbook](runbooks/companion.md) covers native requirements and recovery.
+
+### Private export and deletion
+
+1. With a fresh session, POST `/exports` without a body. Keep the 202 request ID. GET `/exports/{id}` for status. A pending request awaits authorization for up to 15 minutes.
+2. POST `/exports/{id}/authorize` with `{"format":"markdown","day":"2026-12-25"}` for a journal day, or `{"format":"json"}` for the account. Both formats support either scope. A new grant replaces the prior one. The random grant is tied to this owner, request and session and expires within five minutes. Never put it in a URL.
+3. POST `/exports/{id}/download` with the grant in the JSON field `token` and the same bearer header. Save attachments privately. Follow `X-Next-Cursor` in the optional body field `cursor` until absent. Each page has up to 20 records. JSON also returns `nextCursor`. Combine the items of successive JSON pages or append Markdown. Each page reads current visible data. Restart if records change or authorization expires. Expect 409 during journal recomputation, 410 for expiry or 404 for an unknown or cleared grant.
+4. Account exports include profile, preferences, device metadata, active recordings and transcripts, conversations, journal hours, points, tasks and noncancelled reminders. Day exports select records by local date, with evidence-linked tasks also included on the source day. No raw audio, passwords, storage paths or session credentials are included.
+
+DELETE `/recordings/{id}` or `/conversations/{id}` returns `ok`, `removalId` and `offlineCleanupPending`. Deleting a group deletes all its associated clips. GET `/removals/{removalId}` tracks pending or complete server cleanup. DELETE `/account` returns a separate 202 receipt and revokes sessions immediately. Support can verify completion by receipt ID. There is no anonymous receipt lookup. These responses cannot confirm remote device cleanup. Stop retries, securely clear affected local copies and cached exports, cancel native alarms and reconcile with the pendant on reconnect. See [retention and restore](runbooks/companion.md).

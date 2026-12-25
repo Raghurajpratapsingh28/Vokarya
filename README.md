@@ -1,6 +1,6 @@
 # AI Pendant backend
 
-Fastify, TypeScript, Better Auth and Prisma on PostgreSQL. The backend supports verified sessions, pairing, resumable recording uploads on a private volume and a durable job queue. The independent Python worker transcribes locally with multilingual Faster Whisper and stores timestamped conversation evidence. A separate text worker maintains hourly and daily journals. The optional Responses adapter is off by default. Completed exports and final erasure remain future work. Use synthetic data.
+Fastify, TypeScript, Better Auth and Prisma on PostgreSQL. The backend supports verified sessions, pairing, resumable recording uploads on a private volume and a durable job queue. The independent Python worker transcribes locally with multilingual Faster Whisper and stores timestamped conversation evidence. A separate text worker maintains hourly and daily journals. The optional Responses adapter is off by default. The [companion API](docs/API.md#companion-workflows) covers timelines, task review, reminders, search, private exports and deletion. See [P0 coverage and release gates](docs/P0.md). Use synthetic data.
 
 ## Run locally
 

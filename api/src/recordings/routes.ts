@@ -103,7 +103,7 @@ export function recordingRoutes(
       schema: {
         security,
         operationId: 'listRecordings',
-        querystring: s.page,
+        querystring: s.range,
         response: { ...errors, 200: s.list(s.clip) },
       },
     },
@@ -129,7 +129,7 @@ export function recordingRoutes(
         ...secure,
         operationId: 'deleteRecording',
         params: s.byId,
-        response: { ...errors, 200: s.ok },
+        response: { ...errors, 200: s.removal },
       },
     },
     (r) => service.remove(r.principal, r.params.id),

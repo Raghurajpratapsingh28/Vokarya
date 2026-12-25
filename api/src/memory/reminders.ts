@@ -1,0 +1,192 @@
+import type { PrismaClient, reminders } from '@prisma/client';
+import type { ReminderQuery, Schedule } from '../../../contracts/schema.ts';
+import type { Principal } from '../auth/identity.ts';
+import { asOwner, pagination } from '../db/owner.ts';
+import { failure, required } from '../errors.ts';
+import { increment, localDay, same, type Tx } from './common.ts';
+import { findTask } from './tasks.ts';
+
+const message = 'You have a task reminder.';
+function view(r: reminders) {
+  return {
+    id: r.id,
+    taskId: r.task_id,
+    scheduledAt: r.scheduled_at.toISOString(),
+    timezone: r.timezone,
+    version: r.revision,
+    status: r.status,
+    sentAt: r.sent_at?.toISOString() ?? null,
+    message,
+  };
+}
+async function owned(tx: Tx, user_id: string, id: string) {
+  return required(
+    (await tx.reminders.findFirst({
+      where: { id, user_id, tasks: { user_id, removed_at: null } },
+    })) ?? undefined,
+  );
+}
+async function schedule(tx: Tx, user_id: string, task_id: string, input: Schedule) {
+  const task = await findTask(tx, user_id, task_id);
+  if (task.status !== 'confirmed' || task.invalidated_at) throw failure(409, 'task_not_eligible');
+  if (!(await tx.user_settings.findUniqueOrThrow({ where: { user_id } })).notifications)
+    throw failure(409, 'notifications_disabled');
+  const scheduled_at = new Date(input.scheduledAt);
+  localDay(input.timezone, scheduled_at);
+  const prior = await tx.reminders.findFirst({ where: { user_id, task_id, scheduled_at } });
+  if (prior && ['scheduled', 'sent'].includes(prior.status)) return view(prior);
+  if (scheduled_at.getTime() <= Date.now()) throw failure(400, 'future_required');
+  // One active alarm per task. A retry at the same instant reuses the original row.
+  const data = {
+    scheduled_at,
+    timezone: input.timezone,
+    status: 'scheduled',
+    attempts: 0,
+    retry_at: null,
+  };
+  await tx.reminders.updateMany({
+    where: { user_id, task_id, status: 'scheduled' },
+    data: { status: 'cancelled', revision: increment },
+  });
+  return view(
+    prior
+      ? await tx.reminders.update({
+          where: { user_id, id: prior.id },
+          data: { ...data, revision: increment },
+        })
+      : await tx.reminders.create({
+          data: {
+            user_id,
+            task_id,
+            ...data,
+            dedupe_key: `${task_id}:${scheduled_at.toISOString()}`,
+          },
+        }),
+  );
+}
+export function reminderStore(db: PrismaClient) {
+  return {
+    list: (actor: Principal, q: ReminderQuery) =>
+      asOwner(db, actor, async (tx, user_id) => {
+        const p = pagination(q);
+        return p.result(
+          (
+            await tx.reminders.findMany({
+              where: {
+                user_id,
+                ...p.filter,
+                task_id: q.taskId,
+                status: q.status,
+                tasks: { user_id, removed_at: null },
+              },
+              ...p.options,
+            })
+          ).map(view),
+        );
+      }),
+    create: (actor: Principal, id: string, input: Schedule) =>
+      asOwner(db, actor, (tx, u) => schedule(tx, u, id, input)),
+    change: (actor: Principal, id: string, input: Schedule & { version: number }) =>
+      asOwner(db, actor, async (tx, u) => {
+        const old = await owned(tx, u, id);
+        same(old.revision, input.version);
+        if (old.status !== 'scheduled') throw failure(409, 'inactive_reminder');
+        return schedule(tx, u, old.task_id, input);
+      }),
+    cancel: (actor: Principal, id: string) =>
+      asOwner(db, actor, async (tx, user_id) => {
+        const old = await owned(tx, user_id, id);
+        if (old.status === 'sent') throw failure(409, 'already_sent');
+        if (old.status !== 'cancelled')
+          await tx.reminders.update({
+            where: { id, user_id },
+            data: { status: 'cancelled', revision: increment },
+          });
+        return { ok: true };
+      }),
+  };
+}
+
+// The durable sent row is the private inbox. An optional relay can wake the
+// phone. Its contract requires persistent deduplication by reminder ID.
+export interface NotificationAdapter {
+  send(notice: { id: string; recipient: string; message: string }): Promise<void>;
+}
+export function notificationAdapter(env: NodeJS.ProcessEnv): NotificationAdapter | undefined {
+  if (!env.NOTIFICATION_RELAY_ENABLED || env.NOTIFICATION_RELAY_ENABLED === 'false') return;
+  const key = env.NOTIFICATION_RELAY_KEY;
+  const url = new URL(env.NOTIFICATION_RELAY_URL ?? '');
+  if (
+    env.NOTIFICATION_RELAY_ENABLED !== 'true' ||
+    !key ||
+    !/^[A-Za-z0-9_-]{32,256}$/.test(key) ||
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw Error('Invalid notification relay');
+  return {
+    async send(notice) {
+      const response = await fetch(url, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(1500),
+        headers: {
+          authorization: `Bearer ${key}`,
+          'content-type': 'application/json',
+          'Idempotency-Key': notice.id,
+        },
+        body: JSON.stringify(notice),
+      });
+      await response.body?.cancel();
+      if (!response.ok) throw Error('Relay failed');
+    },
+  };
+}
+export async function deliver(db: PrismaClient, adapter?: NotificationAdapter) {
+  const due = await db.$queryRaw<
+    { user_id: string; id: string }[]
+  >`SELECT user_id,id FROM reminders WHERE status='scheduled' AND scheduled_at<=now()
+ AND (retry_at IS NULL OR retry_at<=now()) ORDER BY scheduled_at,id LIMIT 16`;
+  for (const { user_id, id } of due) {
+    await db.$transaction(async (tx) => {
+      // Same lock order as settings, edits and erasure. External requests have a
+      // hard deadline shorter than the transaction timeout.
+      const live =
+        await tx.$queryRaw`SELECT id FROM users WHERE id=${user_id}::uuid AND deletion_requested_at IS NULL FOR UPDATE`;
+      if (!(live as unknown[]).length) return;
+      const r = await tx.reminders.findFirst({
+        where: {
+          id,
+          user_id,
+          status: 'scheduled',
+          scheduled_at: { lte: new Date() },
+          OR: [{ retry_at: null }, { retry_at: { lte: new Date() } }],
+          tasks: { user_id, status: 'confirmed', removed_at: null, invalidated_at: null },
+        },
+      });
+      if (!r || !(await tx.user_settings.findUniqueOrThrow({ where: { user_id } })).notifications)
+        return;
+      try {
+        await adapter?.send({ id, recipient: user_id, message });
+      } catch {
+        await tx.reminders.update({
+          where: { id, user_id },
+          data: {
+            attempts: increment,
+            revision: increment,
+            status: r.attempts >= 4 ? 'failed' : 'scheduled',
+            retry_at: new Date(Date.now() + 30000 * 2 ** r.attempts),
+          },
+        });
+        return;
+      }
+      await tx.reminders.update({
+        where: { id, user_id },
+        data: { status: 'sent', sent_at: new Date(), attempts: increment, revision: increment },
+      });
+    });
+  }
+}

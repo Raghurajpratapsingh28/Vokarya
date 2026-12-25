@@ -5,7 +5,7 @@ import { asOwner, pagination } from '../db/owner.ts';
 import { failure } from '../errors.ts';
 import type { Page, Pairing, Telemetry } from '../../../contracts/schema.ts';
 
-function present(row: devices | null) {
+export function present(row: devices | null) {
   if (!row) throw failure(404, 'not_found');
   return {
     id: row.id,

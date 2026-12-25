@@ -5,7 +5,12 @@ import { failure, required } from '../errors.ts';
 import type { Page, SettingsPatch } from '../../../contracts/schema.ts';
 
 function tracking(row: export_requests) {
-  return { id: row.id, status: row.status, createdAt: row.created_at.toISOString() };
+  return {
+    id: row.id,
+    status: row.status,
+    createdAt: row.created_at.toISOString(),
+    expiresAt: row.expires_at?.toISOString() ?? null,
+  };
 }
 
 export function accountStore(db: PrismaClient) {
@@ -103,6 +108,10 @@ export function accountStore(db: PrismaClient) {
     requestExport(actor: Principal) {
       requireFresh(actor);
       return asOwner(db, actor, async (tx, user_id) => {
+        await tx.export_requests.updateMany({
+          where: { user_id, status: 'pending', created_at: { lt: new Date(Date.now() - 900000) } },
+          data: { status: 'expired' },
+        });
         const existing = await tx.export_requests.findFirst({
           where: { user_id, status: { in: ['pending', 'running'] } },
         });
@@ -128,6 +137,7 @@ export function accountStore(db: PrismaClient) {
         await tx.user_settings.update({
           where: { user_id },
           data: {
+            notifications: false,
             external_ai_opt_in: false,
             recording_acknowledged: false,
             updated_at: now,
@@ -146,7 +156,13 @@ export function accountStore(db: PrismaClient) {
         });
         await tx.export_requests.updateMany({
           where: { user_id, status: { in: ['ready', 'pending', 'running'] } },
-          data: { status: 'cancelled', updated_at: now, revision: { increment: 1 } },
+          data: {
+            status: 'cancelled',
+            grant_hash: null,
+            session_id: null,
+            updated_at: now,
+            revision: { increment: 1 },
+          },
         });
         await tx.devices.updateMany({
           where: { user_id, state: { not: 'unpaired' } },
@@ -158,7 +174,12 @@ export function accountStore(db: PrismaClient) {
           },
         });
         await tx.sessions.deleteMany({ where: { user_id } });
-        return { id: row.id, status: row.status, createdAt: row.requested_at.toISOString() };
+        return {
+          id: row.id,
+          status: row.status,
+          offlineCleanupPending: true,
+          createdAt: row.requested_at.toISOString(),
+        };
       });
     },
   };

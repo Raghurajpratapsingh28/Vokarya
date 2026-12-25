@@ -6,6 +6,7 @@ No rollout or resource creation is automated. The intended host has 1 OCPU and 6
 flowchart TB
   Provider[OpenAI Responses]
   Client[HTTPS client] -->|80 redirect and 443 TLS| Proxy
+  API -. optional HTTPS wakeup .-> Relay[Private notification relay]
   API -->|mail network, TLS 465| Mail[Configured SMTP relay]
   subgraph VM[Oracle ARM64 host]
     subgraph Edge[edge network]
@@ -63,4 +64,10 @@ Run setup before upgrading local Compose so the migrator can enable the independ
 
 Mount an encrypted, persistent POSIX filesystem at `/recordings`. The API UID 1000 needs read/write access. Set the root directory to UID 1000, GID 10001 and mode 2750 for inherited worker group access. Verify ownership on first startup and after restoration. Owner directories and files use modes 0750 and 0640 or stricter. Both partial and final files live on that same filesystem. Check directory sync and atomic rename support. Keep this path outside the Caddy document tree. Use a single API instance for the initial host.
 
-Allow 512 MiB of free headroom plus room for incoming data and the database. Each owner has a 4 GiB reservation cap, 4,096 unpurged clip slots and 120 simultaneous open clips. Pending reservations charge the entire declared length. Current WAV μ-law consumes about 57.6 MB per recorded hour and PCM consumes 115.2 MB before headers. Size the disk for the backlog and backups. Automatic retention after successful processing depends on the next phases. Monitor [metrics and recovery](runbooks/health.md).
+Allow 512 MiB of free headroom plus room for incoming data and the database. Each owner has a 4 GiB reservation cap, 4,096 unpurged clip slots and 120 simultaneous open clips. Pending reservations charge the entire declared length. Current WAV μ-law consumes about 57.6 MB per recorded hour and PCM consumes 115.2 MB before headers. Size the disk for the backlog and backups. The API applies retention and reconciles unlinks every minute. Monitor the age of pending removals. Monitor [metrics and recovery](runbooks/health.md).
+
+## Companion services
+
+No extra container is required. The API timer processes inbox delivery every ten seconds and retention and erasure every minute. Deploy migration 008 before the new API and rebuild the text image for protected edits. Check the [companion runbook](runbooks/companion.md) before changing switches. The optional relay requires explicit authorization and HTTPS egress to the trusted endpoint through the API outbound network. Restrict egress at the host. Verify credential custody, relay deduplication, provider charges, account routing and mobile permission revocation separately. The relay and AI switches are independent. Keep both false for an offline drill.
+
+Use a separately verified backup recipient and encrypted storage. Follow [backup and restore](runbooks/backup-restore.md). Review aggregate removal backlog before upgrades. The local API project is a development target. Never repoint the development restore helper at a production database.

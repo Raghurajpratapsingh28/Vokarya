@@ -1,11 +1,12 @@
-import { mkdir, lstat } from 'node:fs/promises';
-import { privateVolume } from './recordings/volume.ts';
-import { maintenance } from './recordings/maintenance.ts';
-import { readEnvironment } from './db/url.ts';
+import { lstat, mkdir } from 'node:fs/promises';
 import { createApp } from './app.ts';
+import { createIdentity } from './auth/identity.ts';
 import { loadConfig, securityConfig } from './config.ts';
 import { database, readiness } from './db/client.ts';
-import { createIdentity } from './auth/identity.ts';
+import { readEnvironment } from './db/url.ts';
+import { notificationAdapter } from './memory/reminders.ts';
+import { maintenance } from './recordings/maintenance.ts';
+import { privateVolume } from './recordings/volume.ts';
 
 async function main() {
   const env = readEnvironment([
@@ -22,6 +23,9 @@ async function main() {
     'SMTP_USER',
     'SMTP_PASSWORD',
     'MAIL_FROM',
+    'NOTIFICATION_RELAY_ENABLED',
+    'NOTIFICATION_RELAY_URL',
+    'NOTIFICATION_RELAY_KEY',
   ]);
   const { host, port, database: options } = loadConfig(env);
   const config = securityConfig(env);
@@ -40,7 +44,7 @@ async function main() {
     { db, identity, config, storage },
   );
   app.addHook('onClose', async () => db.$disconnect());
-  maintenance(app, db, storage);
+  maintenance(app, db, storage, notificationAdapter(env));
   let closing = false;
   const shutdown = async () => {
     if (closing) return;

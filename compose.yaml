@@ -42,6 +42,9 @@ services:
       dockerfile: api/Dockerfile
       target: production
     environment:
+      NOTIFICATION_RELAY_ENABLED: "${NOTIFICATION_RELAY_ENABLED:-false}"
+      NOTIFICATION_RELAY_URL: ${NOTIFICATION_RELAY_URL:-}
+      NOTIFICATION_RELAY_KEY: ${NOTIFICATION_RELAY_KEY:-}
       RECORDINGS_DIR: /recordings
       HOST: 0.0.0.0
       AUTH_SECRET: ${AUTH_SECRET:?run make setup}

@@ -16,7 +16,8 @@ flowchart LR
   API -->|resumable upload and verification| Disk[(Private recordings)]
   Worker[Python queue worker] -->|read-only mount| Disk
   Client[External client] -->|HTTPS via Caddy| API
-  API -->|owned jobs| DB
+  API -->|owned jobs, reminder inbox and export grants| DB
+  API -. optional generic wakeup .-> Relay[Authorized operator relay]
   Worker -->|recover expired leases| DB
   Cache[(Pinned offline weights)] -->|read only| Worker
   Worker -->|transcripts, segments, conversation revision and eligible extraction jobs| DB
@@ -46,7 +47,7 @@ flowchart TD
   PrismaCLI[prisma.config.ts] --> Env
   Migrator[scripts/migrate.ts] --> Env
   Migrator --> Script[db/migrate.sh]
-  Script --> SQL[Ordered migrations 001 through 007]
+  Script --> SQL[Ordered migrations 001 through 008]
   SQL --> Tables
   Routes --> Ingestion[recordings/service.ts]
   Ingestion --> Volume[recordings/volume.ts]
@@ -64,6 +65,16 @@ flowchart TD
   Queue --> Contract
   Queue --> Psycopg[Psycopg 3]
   Psycopg --> Tables
+  Routes --> Companion[memory/routes.ts]
+  Companion --> Read[memory/timeline.ts and points.ts]
+  Companion --> Review[memory/tasks.ts and reminders.ts]
+  Companion --> Export[memory/portability.ts]
+  Read --> Client
+  Review --> Client
+  Export --> Client
+  Maintenance --> Lifecycle[memory/lifecycle.ts]
+  Lifecycle --> Client
+  Maintenance --> Review
   Routes --> Notes[notes/repository.ts]
   Notes --> Client
   Text[worker/ai/worker.py] --> Queue
@@ -179,3 +190,32 @@ sequenceDiagram
 ```
 
 The text container has an independent database role and no shared filesystem with speech. See [AI contracts and limits](AI.md). No transcript or journal is passed through a speech-provider API.
+
+## Review, delivery and erasure
+
+```mermaid
+sequenceDiagram
+  participant Client as Companion
+  participant API as Owner transaction
+  participant DB as PostgreSQL
+  participant Sweep as API maintenance
+  participant Disk as Private volume
+  Client->>API: Confirm current candidate version
+  API->>DB: Save protected task and source
+  Client->>API: Choose reminder instant
+  API->>DB: Check preferences and deduplicate schedule
+  Sweep->>DB: Recheck live account, task and preference
+  opt Operator authorized a relay
+    Sweep->>Sweep: Send generic wakeup with idempotency key
+  end
+  Sweep->>DB: Mark sent or schedule bounded retry
+  Client->>API: Authorize export and request page
+  API->>DB: Check session, digest, expiry and live sources
+  API-->>Client: Private attachment and optional next cursor
+  Client->>API: Delete conversation
+  API->>DB: Fence leases, detach tasks, invalidate dates and record receipt
+  Sweep->>Disk: Remove both paths and sync directory
+  Sweep->>DB: Record purge and complete receipts
+```
+
+The API owns the authenticated inbox, reminder dispatch and storage sweeps. The Python text worker reruns affected dates locally. Neither model can schedule a reminder. See [ADR 009](adr/009-companion.md) and [mobile integration](P0.md).

@@ -24,10 +24,24 @@ export function notesRoutes(app: FastifyInstance, db: PrismaClient) {
         ...secure,
         params: s.byId,
         operationId: 'readTranscript',
+        querystring: s.history,
         response: { ...errors, 200: s.transcript },
       },
     },
-    (r) => store.transcript(r.principal, r.params.id),
+    (r) => store.transcript(r.principal, r.params.id, r.query.version),
+  );
+  api.get(
+    '/v1/conversations/:id/transcript',
+    {
+      schema: {
+        ...secure,
+        params: s.byId,
+        querystring: s.page,
+        operationId: 'conversationTranscript',
+        response: { ...errors, 200: s.conversationText },
+      },
+    },
+    (r) => store.conversation(r.principal, r.params.id, r.query),
   );
   api.patch(
     '/v1/transcript-segments/:id',
@@ -66,18 +80,6 @@ export function notesRoutes(app: FastifyInstance, db: PrismaClient) {
       },
     },
     (r) => store.journal(r.principal, r.params.day),
-  );
-  api.get(
-    '/v1/tasks',
-    {
-      schema: {
-        ...secure,
-        querystring: s.page,
-        operationId: 'listTasks',
-        response: { ...errors, 200: s.list(s.candidate) },
-      },
-    },
-    (r) => store.tasks(r.principal, r.query),
   );
   api.get(
     '/v1/ai/usage',

@@ -1,5 +1,7 @@
-import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
+import type { FastifyInstance } from 'fastify';
+import { expire, finishCleanup } from '../memory/lifecycle.ts';
+import { deliver, type NotificationAdapter } from '../memory/reminders.ts';
 import { reconcile } from './service.ts';
 import type { ClipStorage } from './volume.ts';
 
@@ -12,7 +14,12 @@ export async function metrics(db: PrismaClient, storage: ClipStorage) {
   return { ...jobs, ...(await storage.capacity()) };
 }
 
-export function maintenance(app: FastifyInstance, db: PrismaClient, storage: ClipStorage) {
+export function maintenance(
+  app: FastifyInstance,
+  db: PrismaClient,
+  storage: ClipStorage,
+  adapter?: NotificationAdapter,
+) {
   const scan = {};
   let uploadErrors = 0;
   app.addHook('onRequestAbort', async (req) => {
@@ -30,7 +37,9 @@ export function maintenance(app: FastifyInstance, db: PrismaClient, storage: Cli
   });
   const tick = async () => {
     try {
+      await expire(db, scan).catch(() => app.log.warn({ event: 'retention_retry' }));
       const cleanupFailures = await reconcile(db, storage, Date.now(), scan);
+      await finishCleanup(db);
       app.log.info({
         event: 'ingestion_metrics',
         uploadErrors,
@@ -47,12 +56,26 @@ export function maintenance(app: FastifyInstance, db: PrismaClient, storage: Cli
         pending = undefined;
       });
   }
+  let sending: Promise<void> | undefined;
+  let reminders: NodeJS.Timeout;
+  function notify() {
+    sending ??= deliver(db, adapter)
+      .catch(() => app.log.warn({ event: 'delivery_retry' }))
+      .finally(() => {
+        sending = undefined;
+      });
+  }
   app.addHook('onReady', async () => {
+    notify();
+    reminders = setInterval(notify, 10000);
+    reminders.unref();
     start();
     timer = setInterval(start, 60000);
     timer.unref();
   });
   app.addHook('onClose', async () => {
+    clearInterval(reminders);
+    await sending;
     clearInterval(timer);
     await pending;
   });

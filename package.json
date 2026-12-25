@@ -37,6 +37,8 @@
     "@types/node": "22.20.8",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "openapi-typescript": "7.13.0",
     "prisma": "7.10.1",
     "typescript": "5.9.3"

@@ -3,10 +3,52 @@ import type { Fact, Journal, Page } from '../../../contracts/schema.ts';
 import type { Principal } from '../auth/identity.ts';
 import { asOwner, pagination } from '../db/owner.ts';
 import { failure, required } from '../errors.ts';
+import type { Tx } from '../memory/common.ts';
+import { visibleFacts } from '../memory/points.ts';
+import { agenda } from '../memory/tasks.ts';
+
+async function readSource(
+  tx: Tx,
+  user_id: string,
+  source: { recording_id: string; conversation_id: string; transcript_id: string | null },
+  version?: string,
+) {
+  const recordingId = source.recording_id;
+  const row = required(
+    (await tx.transcripts.findFirst({
+      where: {
+        user_id,
+        id: version ? undefined : required(source.transcript_id ?? undefined),
+        version: version ? Number(version) : undefined,
+        recording_id: recordingId,
+      },
+      include: { transcript_segments: { where: { user_id }, orderBy: { ordinal: 'asc' } } },
+    })) ?? undefined,
+  );
+  return {
+    id: row.id,
+    version: row.version,
+    quality: row.status,
+    model: row.model_version,
+    language: row.language,
+    conversationId: source.conversation_id,
+    recordingId,
+    segments: row.transcript_segments.map((s) => ({
+      id: s.id,
+      revision: s.revision,
+      ordinal: required(s.ordinal ?? undefined),
+      text: s.text,
+      startMs: s.start_offset_ms,
+      endMs: s.end_offset_ms,
+      captureStartAt: required(s.capture_start_at ?? undefined).toISOString(),
+      captureEndAt: required(s.capture_end_at ?? undefined).toISOString(),
+    })),
+  };
+}
 
 export function notesStore(db: PrismaClient) {
   return {
-    transcript(actor: Principal, recordingId: string) {
+    transcript(actor: Principal, recordingId: string, version?: string) {
       return asOwner(db, actor, async (tx, user_id) => {
         const source = required(
           (await tx.conversation_recordings.findFirst({
@@ -20,39 +62,65 @@ export function notesStore(db: PrismaClient) {
             select: { conversation_id: true, transcript_id: true },
           })) ?? undefined,
         );
-        const row = required(
-          (await tx.transcripts.findFirst({
-            where: {
-              user_id,
-              id: required(source.transcript_id ?? undefined),
-              recording_id: recordingId,
-            },
-            include: { transcript_segments: { where: { user_id }, orderBy: { ordinal: 'asc' } } },
+        return readSource(tx, user_id, { ...source, recording_id: recordingId }, version);
+      });
+    },
+    conversation(actor: Principal, id: string, q: Page) {
+      return asOwner(db, actor, async (tx, user_id) => {
+        const conversation = required(
+          (await tx.conversations.findFirst({
+            where: { user_id, id, status: { not: 'deleted' } },
           })) ?? undefined,
         );
+        const where = {
+          user_id,
+          conversation_id: id,
+          transcript_id: { not: null },
+          recordings: { user_id, deleted_at: null },
+        };
+        const anchor = q.cursor
+          ? required(
+              (await tx.conversation_recordings.findFirst({
+                where: { ...where, recording_id: q.cursor },
+                select: { recordings: { select: { capture_start_at: true } } },
+              })) ?? undefined,
+            )
+          : null;
+        const limit = Math.min(Number(q.limit ?? 3), 5);
+        const rows = await tx.conversation_recordings.findMany({
+          where: {
+            ...where,
+            OR: anchor
+              ? [
+                  { recordings: { capture_start_at: { gt: anchor.recordings.capture_start_at } } },
+                  {
+                    recordings: { capture_start_at: anchor.recordings.capture_start_at },
+                    recording_id: { gt: q.cursor },
+                  },
+                ]
+              : undefined,
+          },
+          orderBy: [{ recordings: { capture_start_at: 'asc' } }, { recording_id: 'asc' }],
+          take: limit + 1,
+        });
+        const items = [];
+        for (const row of rows.slice(0, limit)) items.push(await readSource(tx, user_id, row));
         return {
-          id: row.id,
-          version: row.version,
-          quality: row.status,
-          model: row.model_version,
-          language: row.language,
-          conversationId: source.conversation_id,
-          recordingId,
-          segments: row.transcript_segments.map((s) => ({
-            id: s.id,
-            revision: s.revision,
-            ordinal: required(s.ordinal ?? undefined),
-            text: s.text,
-            startMs: s.start_offset_ms,
-            endMs: s.end_offset_ms,
-            captureStartAt: required(s.capture_start_at ?? undefined).toISOString(),
-            captureEndAt: required(s.capture_end_at ?? undefined).toISOString(),
-          })),
+          version: conversation.revision,
+          items,
+          nextCursor: rows.length > limit ? (rows[limit - 1]?.recording_id ?? null) : null,
         };
       });
     },
-    correct(actor: Principal, id: string, version: number, text: string) {
+    correct(actor: Principal, id: string, version: number, text: string, transcriptId?: string) {
       return asOwner(db, actor, async (tx, user_id) => {
+        if (
+          transcriptId &&
+          !(await tx.transcript_segments.findFirst({
+            where: { user_id, id, transcript_id: transcriptId },
+          }))
+        )
+          throw failure(404, 'not_found');
         const [r] = await tx.$queryRaw<
           { id: string | null }[]
         >`SELECT correct_segment(${user_id}::uuid,${id}::uuid,${version}::integer,${text}) AS id`;
@@ -76,6 +144,11 @@ export function notesStore(db: PrismaClient) {
         AND revision=${c.revision} AND (${page.cursor ?? null}::uuid IS NULL OR id>${page.cursor ?? null}::uuid)
         ORDER BY id LIMIT ${p.options.take}`;
         const parts = p.result(rows);
+        const apply = await visibleFacts(
+          tx,
+          user_id,
+          parts.items.flatMap((p) => p.facts),
+        );
         const title = (result?.structured_result as { title?: { text: string } | null } | null)
           ?.title?.text;
         return {
@@ -85,7 +158,7 @@ export function notesStore(db: PrismaClient) {
           state: result ? 'ready' : 'incomplete',
           nextCursor: parts.nextCursor,
           items: parts.items.flatMap((row) =>
-            row.facts.map((f) => ({
+            apply(row.facts).map((f) => ({
               ...f,
               partId: row.id,
               conversationId: id,
@@ -107,7 +180,14 @@ export function notesStore(db: PrismaClient) {
           (await tx.daily_journals.findFirst({ where: { user_id, local_date } })) ?? undefined,
         );
         const generated = row.generated as Pick<Journal, 'summary' | 'hours' | 'closed'>;
+        const hours = generated.hours ?? [];
+        const apply = await visibleFacts(
+          tx,
+          user_id,
+          hours.flatMap((h) => h.items),
+        );
         return {
+          ...(await agenda(tx, user_id, day)),
           day,
           timezone: row.timezone,
           state: row.processing_state,
@@ -115,68 +195,9 @@ export function notesStore(db: PrismaClient) {
           edited: !!row.edited_at,
           summary: generated.summary ?? '',
           closed: generated.closed ?? false,
-          hours: generated.hours ?? [],
+          hours: hours.map((h) => ({ ...h, items: apply(h.items) })),
           userContent: row.edited_at ? (row.content as Record<string, unknown>) : null,
         };
-      });
-    },
-    tasks(actor: Principal, page: Page) {
-      return asOwner(db, actor, async (tx, user_id) => {
-        const p = pagination(page);
-        const rows = await tx.tasks.findMany({
-          where: {
-            user_id,
-            ...p.filter,
-            OR: [
-              { suggestion_kind: null },
-              { edited_at: { not: null } },
-              { revision: { gt: 1 } },
-              { status: { in: ['confirmed', 'completed', 'dismissed'] } },
-              {
-                transcript_segments: {
-                  user_id,
-                  transcripts: {
-                    user_id,
-                    conversation_recordings: {
-                      user_id,
-                      recordings: { user_id, deleted_at: null },
-                      conversations: { user_id, status: { not: 'deleted' } },
-                    },
-                  },
-                },
-              },
-            ],
-          },
-          include: {
-            transcript_segments: {
-              select: {
-                transcripts: { select: { conversation_recordings: { select: { user_id: true } } } },
-              },
-            },
-          },
-          ...p.options,
-        });
-        return p.result(
-          rows.map((r) => ({
-            id: r.id,
-            title: r.title,
-            status: r.status,
-            owner: r.owner,
-            kind: r.suggestion_kind,
-            originalTiming: r.original_timing,
-            timezone: r.timezone,
-            priority: r.priority,
-            sourceSegmentId: r.source_segment_id,
-            evidence:
-              r.transcript_segments?.transcripts.conversation_recordings?.user_id === user_id
-                ? (r.evidence as Fact | null)
-                : null,
-            dueLocalDate: r.due_local_date?.toISOString().slice(0, 10) ?? null,
-            dueThrough: r.due_through?.toISOString().slice(0, 10) ?? null,
-            dueAt: r.due_at?.toISOString() ?? null,
-            uncertainty: r.timing_uncertainty,
-          })),
-        );
       });
     },
     usage(actor: Principal) {

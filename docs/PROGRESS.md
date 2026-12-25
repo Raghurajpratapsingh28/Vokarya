@@ -1,6 +1,30 @@
-# AI Pendant backend · Phase 5
+# AI Pendant backend · P0 companion
 
-## Text extraction and daily journals · 25 December 2026
+## Phase 6 · Companion backend · 25 December 2026
+
+The [P0 coverage matrix](P0.md) maps FR-01 through FR-12 to implementation, acceptance checks and remaining release gates. Use [companion workflows](API.md#companion-workflows), [operations](runbooks/companion.md) and [the OpenAPI contract](../contracts/openapi.json). The local API, database, CPU worker and text worker are running. External AI and the optional notification relay remain disabled.
+
+### Changed paths
+
+- Added `api/src/memory/{common,timeline,points,tasks,reminders,portability,lifecycle,routes}.ts`. Updated `api/src/{app,server,routes,db/client,account/repository,devices/repository,notes/*,recordings/{routes,service,maintenance}}.ts`. Today, paged timelines and transcripts, history, corrections, title changes, explicit extraction, editable journals, highlights, task review, private reminders, scoped search, expiring export grants and erasure run behind the existing owner and session lock.
+- Added `db/migrations/008_companion.sql` and extended `db/test.sql`. Reviewed 28 introspected Prisma models in `prisma/schema.prisma`. SQL owns the live search view, GIN expressions, membership cleanup, version and scheduling guards, explicit reprocessing and final account erasure. Updated `worker/ai/journal.py` to respect removal and rebind point references. No applied migration was changed.
+- Updated `contracts/{schema.ts,openapi.json,client.d.ts}`, `scripts/contracts.mjs`, `scripts/integration.py`, `api/integration/{security.test,recordings}.ts`, `api/test/backend.test.ts` and both npm manifests. Added `api/integration/{contracts,companion}.ts` and `worker/tests/companion.py`. The API adds 25 operations. Existing paths remain available.
+- Updated `.env.example`, `compose.yaml`, `Makefile`, `scripts/graph_stage.py`, README, PRD reference, API, architecture, database, AI, deployment, development, testing and security guides and startup, failure, backup and health runbooks. Added `scripts/secure-backup.sh`, `docs/P0.md`, `docs/adr/009-companion.md` and `docs/runbooks/companion.md`. The original PRD remains unchanged.
+
+### Checks and release boundary
+
+- `make models` and `make contracts` passed. `make check` passed formatting, lint, shell syntax, TypeScript, 9/9 Node and 15/15 Python units, builds, development and production Compose validation, Prisma validation and generated contract checks.
+- `make integration` passed 22/22 Node checks on disposable PostgreSQL 14.17, including schema validation of successful responses for all 61 operations. Migration checks covered clean, repeat, legacy upgrade, seeds, drift, ownership, grants and constraints. The queue, speech and AI SQL suites passed. The authenticated lifecycle exercises actual WAV validation, storage, both restricted workers and PostgreSQL with deterministic speech, AI and notification adapters. It covers version conflicts, task deduplication, reminder retries, opt-out, export expiry, two users, multi-clip deletion, retention, unavailable storage and final erasure. The test caught an internal evidence field in serialized tasks. The expanded run also reached the IP throttle. The fix uses a separate test address for the later sync without changing production limits.
+- `make smoke-recording` passed 9/9. `make eval-ai` replayed 60 labels offline without unsupported output. This is a scorer check only. No real model evaluation was performed during this phase.
+- `make start`, `make smoke` and `make status` passed on Docker Desktop. The empty bundled database upgraded from seven to eight migrations. PostgreSQL 17.10 and the API reported healthy, the migrator exited zero and both workers ran. Both probes returned 200. `make backup-encrypted` and `make restore-encrypted` streamed the empty development database through a temporary local GPG test key. The isolated database `pendant_restore_20261225012302` passed the eight-entry ledger and rollback-only `db/test.sql`. This drill excludes private recordings and off-host recovery. The drill copy and ignored encrypted file remain local.
+- Built the production API image locally with `docker build -f api/Dockerfile --target production -t pendant-p0-build:local .`. A read-only, network-disabled container loaded the generated Prisma client and assembled Fastify with a stub identity service, registered all 61 operations and returned 200 on injected liveness. This checks packaging only. A separate `make status` and `make smoke` reconfirmed healthy development containers and 200 on both probes. The AI process reported `local_journals_only`.
+- Refreshed `graphify-out/GRAPH_REPORT.md`, `graph.json` and offline `graph.html` using 50 supported code files and 31 documents. Verified 611 nodes, 1,560 edges, 12 communities, worker entry points, source paths, references, credential exclusions, viewer JavaScript syntax and queries for readiness, reminders and retention. Extraction reused 14 unchanged files. Agent token counts were unavailable and browser interaction was untested. Local documentation links and `git diff --check` passed.
+
+### Next acceptance gate
+
+Use the [release checks](TESTING.md#real-model-path) and [phone handoff](P0.md#phone-handoff). The default notification target is a private server inbox. Native registration, OS delivery and offline cleanup need the phone and firmware. Export pages reflect live data. A relay must deduplicate requests. No provider calls, push messages, bookings, remote CI, deployment or paid services were run. Qualify representative multilingual speech, real AI precision and cost, sustained Oracle capacity, encryption and backup expiry with authorized data before private alpha. The P1 backlog is in the matrix.
+
+## Text extraction and daily journals (historical) · 25 December 2026
 
 The independent text worker now consumes eligible conversation revisions and maintains hourly notes, daily journals and evidence-backed task suggestions. **External processing remains off.** No provider credential or authorization for paid evaluation was available. The local stack runs with journal processing only. See [AI contract and costs](AI.md), [operator and evaluation runbook](runbooks/ai.md) and [client API](API.md#transcripts-notes-journals-and-usage).
 
@@ -117,4 +141,3 @@ The starting directory contained only the supplied PRD and no Git metadata. Pres
 - `.nvmrc`, `package*.json`, `tsconfig*.json`, `biome.json`, `worker/requirements*.txt`, `.editorconfig`, ignore files, `.env.example`, `Makefile` and `scripts/` cover tooling and local operations.
 - `api/Dockerfile`, `worker/Dockerfile`, `compose*.yaml`, `infra/Caddyfile` and `.github/workflows/ci.yml` define the container and CI templates.
 - `README.md`, `AGENTS.md`, the PRD reference, architecture, API, database, development, deployment, security and testing guides, six ADRs and six runbooks describe this phase.
-

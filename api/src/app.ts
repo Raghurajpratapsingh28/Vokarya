@@ -103,7 +103,7 @@ export function createApp(probe: () => Promise<void>, services?: Services) {
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type'],
-    exposedHeaders: ['X-Request-ID', 'Retry-After'],
+    exposedHeaders: ['X-Request-ID', 'Retry-After', 'X-Next-Cursor', 'Content-Disposition'],
     credentials: false,
   });
   app.register(rateLimit, { global: false, max: 120, timeWindow: 60000, cache: 5000 });

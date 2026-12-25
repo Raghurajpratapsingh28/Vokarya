@@ -6,6 +6,7 @@ import { accountStore } from './account/repository.ts';
 import type { Identity, Principal } from './auth/identity.ts';
 import { deviceStore } from './devices/repository.ts';
 import { failure } from './errors.ts';
+import { memoryRoutes } from './memory/routes.ts';
 import { notesRoutes } from './notes/routes.ts';
 import { recordingRoutes } from './recordings/routes.ts';
 import type { Limits } from './recordings/service.ts';
@@ -89,6 +90,7 @@ export function registerRoutes(
     });
     recordingRoutes(protectedApp, db, storage, limits);
     notesRoutes(protectedApp, db);
+    memoryRoutes(protectedApp, db);
     api.post(
       '/v1/auth/refresh',
       {

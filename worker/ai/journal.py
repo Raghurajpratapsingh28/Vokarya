@@ -44,7 +44,7 @@ def candidates(db: Connection, owner: UUID, actions: dict[str, dict]) -> None:
             due_through=excluded.due_through,timezone=excluded.timezone,timing_uncertainty=excluded.timing_uncertainty,
             original_timing=excluded.original_timing,priority=excluded.priority,source_segment_id=excluded.source_segment_id,
             extraction_id=excluded.extraction_id,suggestion_kind=excluded.suggestion_kind,evidence=excluded.evidence
-          WHERE tasks.edited_at IS NULL AND tasks.revision=1 AND tasks.status IN ('suggested','cancelled')
+          WHERE tasks.removed_at IS NULL AND tasks.edited_at IS NULL AND tasks.revision=1 AND tasks.status IN ('suggested','cancelled')
           AND (tasks.status='cancelled' OR tasks.evidence IS DISTINCT FROM excluded.evidence)""",
             (
                 owner,
@@ -76,7 +76,7 @@ def points(db: Connection, owner: UUID, day: date, facts: list[dict]) -> None:
         db.execute(
             """INSERT INTO important_points(user_id,conversation_id,local_date,text,source_segment_id,evidence_key)
            VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(user_id,evidence_key) DO UPDATE
-           SET conversation_id=excluded.conversation_id WHERE important_points.revision=1""",
+           SET conversation_id=excluded.conversation_id WHERE important_points.conversation_id<>excluded.conversation_id""",
             (owner, item["conversationId"], day, item["text"], item["segmentId"], key),
         )
     db.execute(

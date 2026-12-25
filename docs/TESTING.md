@@ -24,7 +24,7 @@ Run `make start`, `make status`, `make smoke` and `make migrate` twice. Check th
 
 ## Remaining release gates
 
-Verify provisioning and real BLE gesture policy, on-device codec compatibility, CPU throughput, encrypted restore, retention and completed export and deletion. Benchmark at least 30 consented Hindi, English and mixed clips for quality, memory, silence and processing-time ratio on ARM64. Verify no audio egress. For AI, require explicit opt-in, budget controls and evidence checks against at least 50 labeled cases including prompt injection, ambiguous dates, corrections and cancellations. See PRD section 11.
+Verify provisioning and real BLE gesture policy, on-device codec compatibility, CPU throughput, encrypted restore and deletion from devices and backup media on the release infrastructure. Benchmark at least 30 consented Hindi, English and mixed clips for quality, memory, silence and processing-time ratio on ARM64. Verify no audio egress. For AI, require explicit opt-in, budget controls and evidence checks against at least 50 labeled cases including prompt injection, ambiguous dates, corrections and cancellations. See PRD section 11.
 
 ## Speech benchmark
 
@@ -78,3 +78,15 @@ Run `make eval-ai` from the root. The deterministic adapter replays 60 labeled s
 The evaluator counts a true positive when the explicit commitment matches the normalized core action, actor and original timing label. Additional or wrong commitments count as false positives. Missing expected commitments count as false negatives. Precision is TP/(TP+FP), recall is TP/(TP+FN). Undefined precision is null. The decision score compares presence per example. Separate counters cover unsupported evidence, malformed results and provider failures. An unsupported result is rejected before scoring accepted candidates. Check all counters. The gate is at least 90% real explicit-task precision, separately reported recall, evidence review and no unsupported automatically confirmed tasks. Automatic confirmation is unavailable by design.
 
 Use [the opt-in live procedure](runbooks/ai.md#opt-in-live-synthetic-evaluation) only with approval. A perfect replay is a harness consistency check. No live accuracy result has been established.
+
+## Companion acceptance
+
+Run `make contracts`, `make check`, `make integration`, `make smoke-recording` and `make eval-ai`. The standard integration command is part of CI. It creates a private temporary PostgreSQL instance. `api/integration/contracts.ts` validates serialized success responses for all 61 OpenAPI operations using Ajv and checks for missing paths. Coverage is by operation. Status branches and input combinations are sampled. A separate registry test requires authentication on every protected operation.
+
+`api/integration/companion.ts` authenticates two synthetic users, uploads bounded WAV fixtures and launches `worker/tests/companion.py` over the temporary private socket. The actual decoder, restricted PostgreSQL queue, publication, evidence validator, journal projection, tasks and API run. Only speech inference and provider responses use deterministic inputs. The notification adapter records IDs in process. Exercise duplicate delivery, deadline filters, DST gaps and folds, source edits, confirmation, dismissal, rescheduling, preference changes, exports, search, multi-clip deletion, unavailable storage, independent retention and final erasure. Other suites force stale publication after deletion, correction or consent withdrawal.
+
+### Real model path
+
+1. Run the licensed [speech benchmark smoke](#speech-benchmark) with private sample paths and both caches. This path disables external extraction.
+2. With explicit authorization, approved synthetic data, credentials and a separate spending cap, use the [live evaluation procedure](runbooks/ai.md#opt-in-live-synthetic-evaluation). Keep private transcripts outside that evaluation.
+3. For an authorized combined smoke use an isolated operator-controlled stack with a verified mail relay, provisioned test binding, permitted nonpersonal speech and approved data handling. Start with no backlog. Follow [text worker enablement](runbooks/ai.md#enabling-real-workloads). Enable the synthetic account's recording acknowledgment and AI opt-in and use the [HTTP workflow](API.md#companion-workflows). Verify timestamps, exact evidence and owner, choose a task explicitly, inspect its inbox notification with the relay disabled, download the selected day, delete the conversation and poll the receipt. Verify the private files and evidence disappear. Disable outbound processing again. No combined live result has been measured.
