@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
+// Create the model bind mount as the developer before Docker can create it as root.
+mkdirSync('models', { recursive: true, mode: 0o755 });
 const secret = () => randomBytes(32).toString('hex');
 const localUrl = (password) =>
   `postgresql://pendant_api:${encodeURIComponent(password)}@db:5432/pendant`;

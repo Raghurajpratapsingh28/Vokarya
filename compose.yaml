@@ -77,12 +77,20 @@ services:
       PGHOST: db
       WORKER_CONCURRENCY: "1"
       WHISPER_DEVICE: cpu
-      OMP_NUM_THREADS: "1"
+      WHISPER_MODEL: ${WHISPER_MODEL:-tiny}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-auto}
+      WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-1}
+      WHISPER_VAD: "${WHISPER_VAD:-false}"
+      WHISPER_MODEL_DIR: /models
+      RECORDINGS_DIR: /recordings
+      OMP_NUM_THREADS: ${WHISPER_CPU_THREADS:-1}
     depends_on:
       migrate: {condition: service_completed_successfully}
     networks: [private]
     volumes:
       - recordings:/recordings:ro
+      - ./models:/models:ro
+    stop_grace_period: 45s
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

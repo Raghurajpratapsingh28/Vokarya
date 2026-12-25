@@ -2,7 +2,7 @@
 
 ## System
 
-Solid edges describe the implemented foundation. Dashed edges describe planned application work. Resumable uploads land on a private volume and enqueue work in PostgreSQL. The worker runs lease recovery while it waits for Phase 4 handlers.
+Solid edges describe the implemented foundation. Dashed edges describe planned application work. Resumable uploads land on a private volume and enqueue work in PostgreSQL. An independent CPU worker loads one model, recovers leases and consumes transcription jobs only.
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,8 @@ flowchart LR
   Client[External client] -->|HTTPS via Caddy| API
   API -->|owned jobs| DB
   Worker -->|recover expired leases| DB
-  Worker -.->|CPU Faster Whisper and segments| DB
+  Cache[(Pinned offline weights)] -->|read only| Worker
+  Worker -->|transcripts, segments, conversation revision and eligible extraction jobs| DB
   Text[Planned extraction process] -.->|jobs and results| DB
   Text -.->|consented minimal text only| Luna[OpenAI Responses]
 ```
@@ -45,7 +46,7 @@ flowchart TD
   PrismaCLI[prisma.config.ts] --> Env
   Migrator[scripts/migrate.ts] --> Env
   Migrator --> Script[db/migrate.sh]
-  Script --> SQL[Ordered migrations 001 through 005]
+  Script --> SQL[Ordered migrations 001 through 006]
   SQL --> Tables
   Routes --> Ingestion[recordings/service.ts]
   Ingestion --> Volume[recordings/volume.ts]
@@ -54,6 +55,12 @@ flowchart TD
   Server --> Maintenance[recordings/maintenance.ts]
   Maintenance --> Ingestion
   Worker[worker/worker.py] --> Queue[worker/jobs.py]
+  Worker --> Speech[worker/speech.py]
+  Speech --> Decode[worker/audio.py]
+  Decode --> FFmpeg[PyAV fixed mu-law codec]
+  Speech --> Cache[worker/weights.py]
+  Speech --> Inference[Faster Whisper CPU and CTranslate2]
+  Speech --> Psycopg
   Queue --> Contract
   Queue --> Psycopg[Psycopg 3]
   Psycopg --> Tables
@@ -95,10 +102,20 @@ sequenceDiagram
   A->>D: Commit stored state and transcribe job together
   C->>A: Repeat finalize if acknowledgement was lost
   A-->>C: 200 stored after verification
-  W->>D: Recover expired leases
+  W->>D: Recover expired leases and claim one due transcription
+  D-->>W: Owner, target and lease token
+  W->>D: Fetch validated source metadata using token
+  W->>V: Read exact private file, check structure, length and SHA-256
+  W->>W: Decode locally and transcribe on CPU
+  W->>D: Lock owner, recheck lease, live recording, consent and version
+  alt Lease and target valid
+    W->>D: Commit transcript, segments, grouping, eligible extraction and completion
+  else Deleted, cancelled or expired
+    W->>W: Discard computed result
+  end
 ```
 
-The API holds a user lock for bounded filesystem operations after each chunk arrives. Every path derives from UUIDs in a committed reservation. A renamed file stays linked to that reservation through a rollback. The server can recover it on a retry or maintenance pass. See [upload protocol](API.md#recordings) and [queue transitions](DATABASE.md#job-state-machine). Phase 4 will register the local speech handler. External extraction requires consent, minimization and budget controls.
+The API holds a user lock for bounded filesystem operations after each chunk arrives. Every path derives from UUIDs in a committed reservation. A renamed file stays linked to that reservation through a rollback. The server can recover it on a retry or maintenance pass. See [upload protocol](API.md#recordings) and [queue transitions](DATABASE.md#job-state-machine). The worker renews the lease during inference and keeps the model loaded across database reconnects. The [speech runbook](runbooks/worker.md) describes failures and output quality. External extraction requires consent, minimization and budget controls.
 
 ## Implemented device pairing
 

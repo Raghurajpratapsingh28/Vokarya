@@ -27,7 +27,14 @@ api/src/recordings/routes.ts
 api/integration/recordings.ts
 contracts/jobs.json
 db/migrations/005_ingestion.sql
+db/migrations/006_transcription.sql
 worker/jobs.py
+worker/audio.py
+worker/speech.py
+worker/weights.py
+worker/tests/test_speech.py
+worker/tests/speech_postgres.py
+worker/tests/speech_smoke.py
 worker/tests/queue_postgres.py
 api/integration/security.test.ts
 contracts/schema.ts
@@ -70,6 +77,7 @@ docs/adr/006-ai.md
 docs/adr/007-prisma.md
 docs/adr/008-device-proof.md
 docs/runbooks/startup.md
+docs/runbooks/worker.md
 docs/runbooks/health.md
 docs/runbooks/backup-restore.md
 docs/runbooks/failures.md

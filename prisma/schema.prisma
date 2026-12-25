@@ -50,10 +50,14 @@ model conversation_recordings {
   user_id         String        @db.Uuid
   conversation_id String        @db.Uuid
   recording_id    String        @db.Uuid
+  transcript_id   String?       @db.Uuid
   conversations   conversations @relation(fields: [user_id, conversation_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
   recordings      recordings    @relation(fields: [user_id, recording_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  transcripts     transcripts?  @relation(fields: [user_id, recording_id, transcript_id], references: [user_id, recording_id, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([conversation_id, recording_id])
+  @@unique([user_id, recording_id, transcript_id])
+  @@unique([user_id, recording_id], map: "speech_membership", where: raw("(transcript_id IS NOT NULL)"))
   @@index([recording_id], map: "conversation_source")
 }
 
@@ -228,32 +232,32 @@ model pairing_challenges {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model recordings {
-  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id                 String                    @db.Uuid
-  device_id               String                    @db.Uuid
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String                   @db.Uuid
+  device_id               String                   @db.Uuid
   clip_id                 String
   sequence                BigInt
-  capture_start_at        DateTime                  @db.Timestamptz(6)
+  capture_start_at        DateTime                 @db.Timestamptz(6)
   capture_timezone        String
-  local_date              DateTime                  @db.Date
+  local_date              DateTime                 @db.Date
   duration_ms             Int
   codec                   String
   size_bytes              BigInt
   checksum                String
-  storage_key             String                    @unique
-  status                  String                    @default("stored")
-  revision                Int                       @default(1)
-  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
-  deleted_at              DateTime?                 @db.Timestamptz(6)
-  capture_session_id      String?                   @db.Uuid
-  uploaded_bytes          BigInt                    @default(0)
-  touched_at              DateTime                  @default(now()) @db.Timestamptz(6)
-  ai_status               String                    @default("not_requested")
-  purged_at               DateTime?                 @db.Timestamptz(6)
-  conversation_recordings conversation_recordings[]
+  storage_key             String                   @unique
+  status                  String                   @default("stored")
+  revision                Int                      @default(1)
+  created_at              DateTime                 @default(now()) @db.Timestamptz(6)
+  deleted_at              DateTime?                @db.Timestamptz(6)
+  capture_session_id      String?                  @db.Uuid
+  uploaded_bytes          BigInt                   @default(0)
+  touched_at              DateTime                 @default(now()) @db.Timestamptz(6)
+  ai_status               String                   @default("not_requested")
+  purged_at               DateTime?                @db.Timestamptz(6)
+  conversation_recordings conversation_recordings?
   jobs                    jobs[]
-  devices                 devices                   @relation(fields: [user_id, device_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
-  users                   users                     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  devices                 devices                  @relation(fields: [user_id, device_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  users                   users                    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   transcripts             transcripts[]
 
   @@unique([device_id, clip_id])
@@ -261,6 +265,7 @@ model recordings {
   @@index([user_id, local_date], map: "recordings_day")
   @@index([user_id, capture_start_at, id], map: "recordings_timeline")
   @@index([status, touched_at, id], map: "recordings_cleanup", where: raw("(purged_at IS NULL)"))
+  @@index([user_id, device_id, capture_session_id, capture_start_at], map: "recordings_session")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -333,37 +338,46 @@ model tasks {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model transcript_segments {
-  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id          String             @db.Uuid
-  transcript_id    String             @db.Uuid
-  start_offset_ms  Int
-  end_offset_ms    Int
-  text             String
-  speaker_label    String?
-  revision         Int                @default(1)
-  important_points important_points[]
-  tasks            tasks[]
-  transcripts      transcripts        @relation(fields: [user_id, transcript_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  id                    String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id               String             @db.Uuid
+  transcript_id         String             @db.Uuid
+  start_offset_ms       Int
+  end_offset_ms         Int
+  text                  String
+  speaker_label         String?
+  revision              Int                @default(1)
+  ordinal               Int?
+  capture_start_at      DateTime?          @db.Timestamptz(6)
+  capture_end_at        DateTime?          @db.Timestamptz(6)
+  avg_logprob           Float?
+  no_speech_probability Float?
+  important_points      important_points[]
+  tasks                 tasks[]
+  transcripts           transcripts        @relation(fields: [user_id, transcript_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([user_id, id])
+  @@unique([transcript_id, ordinal])
   @@index([transcript_id, start_offset_ms], map: "segments_order")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model transcripts {
-  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id             String                @db.Uuid
-  recording_id        String                @db.Uuid
-  model_version       String
-  language            String
-  status              String
-  version             Int                   @default(1)
-  created_at          DateTime              @default(now()) @db.Timestamptz(6)
-  transcript_segments transcript_segments[]
-  recordings          recordings            @relation(fields: [user_id, recording_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String                   @db.Uuid
+  recording_id            String                   @db.Uuid
+  model_version           String
+  language                String
+  status                  String
+  version                 Int                      @default(1)
+  created_at              DateTime                 @default(now()) @db.Timestamptz(6)
+  language_probability    Float?
+  conversation_recordings conversation_recordings?
+  transcript_segments     transcript_segments[]
+  recordings              recordings               @relation(fields: [user_id, recording_id], references: [user_id, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([recording_id, version])
   @@unique([user_id, id])
+  @@unique([user_id, recording_id, id])
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.

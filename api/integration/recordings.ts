@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, stat, symlink, unlink } from 'node:fs/promises';
+import { mkdir, readFile, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { request as http } from 'node:http';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { PrismaClient } from '@prisma/client';
-import { createApp, type Services } from '../src/app.ts';
-import { privateVolume } from '../src/recordings/volume.ts';
-import { reconcile } from '../src/recordings/service.ts';
-import { metrics } from '../src/recordings/maintenance.ts';
 import contract from '../../contracts/jobs.json' with { type: 'json' };
+import { chunkLimit } from '../../contracts/schema.ts';
+import { createApp, type Services } from '../src/app.ts';
+import { metrics } from '../src/recordings/maintenance.ts';
+import { reconcile } from '../src/recordings/service.ts';
+import { privateVolume } from '../src/recordings/volume.ts';
 
 // Deterministic silence in memory. No customer files or media decoder.
 function fixture(ms: number, pcm = true) {
@@ -147,6 +148,28 @@ export async function exerciseRecordings(
     storage.admit = volume.admit;
     assert.equal(await admin.recordings.count({ where: { user_id } }), 0);
   });
+  // scripts/integration.py supplies only explicitly authorized local test files.
+  if (process.env.PENDANT_SPEECH_SAMPLES) {
+    const samples: string[] = JSON.parse(process.env.PENDANT_SPEECH_SAMPLES);
+    for (const [sequence, sample] of samples.entries()) {
+      const bytes = await readFile(sample);
+      const pcm = bytes.readUInt16LE(20) === 1;
+      const clip = await start({
+        clipId: randomUUID(),
+        sequence,
+        sha256: sum(bytes),
+        sizeBytes: bytes.length,
+        codec: pcm ? 'pcm_s16le' : 'mulaw',
+        captureStartAt: new Date(Date.parse(meta.captureStartAt) + sequence * 300000).toISOString(),
+        durationMs: (bytes.length - (pcm ? 44 : 58)) / (pcm ? 32 : 16),
+      });
+      for (let offset = 0; offset < bytes.length; offset += chunkLimit) {
+        await write(clip.id, bytes.subarray(offset, offset + chunkLimit), offset);
+      }
+      assert.equal((await finalize(clip.id)).transcription, 'queued');
+    }
+    return;
+  }
   const [a, b] = await Promise.all([start(), start()]);
   const id = a.id;
   assert.equal(id, b.id);

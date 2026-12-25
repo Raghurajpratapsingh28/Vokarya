@@ -15,8 +15,7 @@
 !contracts/health.json
 !contracts/schema.ts
 !worker/
-!worker/jobs.py
-!worker/worker.py
+!worker/*.py
 !worker/requirements.txt
 **/.env*
 **/secrets/**

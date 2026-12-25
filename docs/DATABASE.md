@@ -9,6 +9,7 @@
 | 003_memory | Recording metadata, transcripts, conversation evidence, AI results, journals, tasks, reminders and job reference checks |
 | 004_binding_epoch | Transfer invalidation and session creation guard for pending deletion |
 | 005_ingestion | Reservations, capture sessions, file cleanup, AI state, leases, queue functions, consent cancellation and grants |
+| 006_transcription | Fenced speech writes, segment times and quality, versioned conversation sources and extraction invalidation |
 
 ## Implemented ERD
 
@@ -26,6 +27,7 @@ erDiagram
   devices ||--o{ recordings : captures
   recordings ||--o{ transcripts : versions
   transcripts ||--o{ transcript_segments : contains
+  transcripts o|--o| conversation_recordings : pins
   users ||--o{ conversations : owns
   conversations ||--o{ conversation_recordings : groups
   recordings ||--o{ conversation_recordings : sources
@@ -50,6 +52,33 @@ erDiagram
     text status
     text ai_status
     timestamptz purged_at
+  }
+  transcripts {
+    uuid id PK
+    uuid recording_id FK
+    int version
+    text model_version
+    text status
+    text language
+    float language_probability
+  }
+  transcript_segments {
+    uuid id PK
+    uuid transcript_id FK
+    int ordinal
+    int start_offset_ms
+    int end_offset_ms
+    timestamptz capture_start_at
+    timestamptz capture_end_at
+    float avg_logprob
+    float no_speech_probability
+    text text
+  }
+  conversation_recordings {
+    uuid user_id FK
+    uuid conversation_id FK
+    uuid recording_id FK
+    uuid transcript_id FK
   }
   jobs {
     uuid id PK
@@ -94,7 +123,7 @@ The `psql` client executes ordered `NNN_description.sql` files in one transactio
 
 A database containing 001 jobs may lack any real owner or recording. Migration 003 preserves these rows without inventing identities. The three job FKs are validated immediately on clean installs. On nonempty upgrades they use `NOT VALID` to check new references while preserving legacy rows. Before enabling a consumer, reconcile every legacy target and owner against authoritative records under operator review. Then run `ALTER TABLE jobs VALIDATE CONSTRAINT jobs_owner` and repeat for `jobs_recording` and `jobs_conversation`. Block consumers until all three validate. The generated target columns route transcription jobs to recordings and extraction jobs to conversations. Never assign them in a Prisma create/update.
 
-The runtime role has six connections maximum. Each API process pools three. Runtime can manage auth records, settings, device bindings, challenges and request tracking. It can read hardware keys, manage recording reservations and enqueue, cancel or retry jobs. The API role spans owners, so transactions lock the authenticated owner and recheck session ownership. The separate worker role has three connection slots and executes four queue functions with a restricted search path. The migration owner controls DDL and grants. The runner enables the worker login with its own password for Compose. Native installations can grant `pendant_worker` membership to a dedicated login. Migration 005 preserves historical rows without capture sessions. The recording API serves protocol v1 rows only.
+The runtime role has six connections maximum. Each API process pools three. Runtime can manage auth records, settings, device bindings, challenges and request tracking. It can read hardware keys, manage recording reservations and enqueue, cancel or retry jobs. The API role spans owners, so transactions lock the authenticated owner and recheck session ownership. The separate worker role has three connection slots and executes four queue and three speech functions with a restricted search path. The migration owner controls DDL and grants. The runner enables the worker login with its own password for Compose. Native installations can grant `pendant_worker` membership to a dedicated login. Migration 005 preserves historical rows without capture sessions. The recording API serves protocol v1 rows only.
 
 ## Job state machine
 
@@ -104,7 +133,7 @@ The schema enforces identity `(user_id,type,idempotency_key)`, attempt bounds an
 stateDiagram-v2
   [*] --> queued
   queued --> running: Lease and increment attempts
-  running --> succeeded: Commit result
+  running --> succeeded: Fenced transcript and group commit
   running --> queued: Transient failure or expired lease below cap
   running --> failed: Permanent failure or exhausted attempts
   queued --> cancelled: Delete or withdraw consent
@@ -115,8 +144,18 @@ stateDiagram-v2
   succeeded --> [*]
 ```
 
-The API inserts a transcribe job with key `transcribe:v1:<recording UUID>` inside the finalization transaction. `next_run_at` is the earliest eligible time, defaulting to now. Future extract jobs target a ready conversation and require external AI opt-in. The worker claims only registered types and checks account, consent and target eligibility. Production currently runs recovery with an empty handler registry.
+The API inserts a transcribe job with key `transcribe:v1:<recording UUID>` inside the finalization transaction. `next_run_at` is the earliest eligible time, defaulting to now. The worker only claims transcription jobs and checks account, consent and target eligibility. An extraction queue entry requires an eligible conversation and external AI opt-in. There is no extraction consumer.
 
 `claim_job` locks one due row with `FOR UPDATE SKIP LOCKED`, increments the attempt and creates a new UUID lease token for 60 seconds. `heartbeat_job` renews every 20 seconds while a handler runs. `finish_job` checks the current token and database deadline before accepting the transition. The Python wrapper commits the result writer in that same transaction. An exception rolls back completion. A stale lease loses its right to write. Effects outside this transaction must be idempotent.
 
-`recover_jobs` locks up to 50 expired rows per pass. Timeout or transient failure reschedules at 5, 10 and 20 seconds. The fourth attempt or permanent failure goes to failed. A single manual retry resets the cycle. Cancellation clears the token and lease immediately. The worker accepts SIGTERM, stops polling and signals an active handler to exit. Phase 4 handlers must observe cancellation. An abrupt exit relies on lease recovery.
+`recover_jobs` locks up to 50 expired rows per pass. Timeout or transient failure reschedules at 5, 10 and 20 seconds. The fourth attempt or permanent failure goes to failed. A single manual retry resets the cycle. Cancellation clears the token and lease immediately. The worker accepts SIGTERM, stops polling and signals an active handler to exit. The recognizer checks cancellation before inference and between segments. An abrupt exit relies on lease recovery.
+
+## Transcript evidence and grouping
+
+The job key `transcribe:vN:<recording UUID>` requests a positive transcript version. The API starts at 1. A future explicit reprocessing flow must request the next contiguous version. Retrying a failed attempt keeps the same version. Switching model weights never automatically rewrites historical results.
+
+The worker calls `speech_source` using the current job and token. Inference holds no database transaction. The restricted `publish_speech` function locks the same user as the API and rechecks the live job, version, recording and consent. An existing equal or newer result cannot be replaced. New rows have ordered zero-based ordinals, offsets relative to original audio, absolute UTC times from the capture instant, language probability and model identity. Read the original text in ordinal order. Never assign a speaker from language detection. The lease must still win `finish_job` before commit. Failed or cancelled work leaves no partial evidence. The optional columns preserve historical rows.
+
+Group by user, binding and capture session. Gaps of up to five minutes from one clip's end to the next start connect clips. Order by capture time and recording ID. A delayed bridge keeps the earliest group's ID, moves the links and retires merged groups. Each active membership pins the exact transcript through a composite owner, recording and transcript FK. A new result increments the conversation revision and invalidates superseded extractions. Titles start empty.
+
+An opted-in group with ready speech gets one local `extract:v1:<conversation UUID>:<revision>` job. Only ready sources are eligible. The future consumer must recheck the revision, current consent, operator switch, budget, quality and live source IDs. Deleting a recording removes its live membership and invalidates pending extraction. Remaining groups become incomplete pending review or regrouping. Historical transcript erasure and backup expiry are separate privacy work.

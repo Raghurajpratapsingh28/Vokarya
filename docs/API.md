@@ -96,7 +96,7 @@ PUT `/v1/recordings/{id}/bytes?offset=0` with `Content-Type: application/octet-s
 
 ### 3. Finalize and monitor
 
-POST `/v1/recordings/{id}/finalize` with no body. Expect 200 after file verification, atomic rename, directory sync and database commit. An interrupted response is safe to retry. A temporary file can expire after 24 hours of inactivity. Repeat step 1 with identical metadata to restart an expired upload. A successful finalization reports `ingestion=stored`, initially `transcription=queued` and `aiProcessing=not_requested`. Phase 4 will supply the transcription handler.
+POST `/v1/recordings/{id}/finalize` with no body. Expect 200 after file verification, atomic rename, directory sync and database commit. An interrupted response is safe to retry. A temporary file can expire after 24 hours of inactivity. Repeat step 1 with identical metadata to restart an expired upload. A successful finalization reports `ingestion=stored`, initially `transcription=queued` and `aiProcessing=not_requested`. A separate CPU worker consumes queued transcriptions when its verified local model is available.
 
 | Operation | Result |
 |---|---|
@@ -106,6 +106,8 @@ POST `/v1/recordings/{id}/finalize` with no body. Expect 200 after file verifica
 | DELETE `/v1/recordings/{id}` | 200 with ok=true. Hide the row, fence active processing and schedule file cleanup. Subsequent reads return 404 |
 
 Visible ingestion states are uploading, expired and stored. Transcription starts at not_queued. AI starts at not_requested. Further job states follow [the queue contract](../contracts/jobs.json). Revisions track recording changes. Poll the job state independently.
+
+`transcription=succeeded` confirms a committed local result. This includes silence and uncertain speech. Transcript quality and text stay in private storage. The v1 recording response exposes job state only. For a ready conversation and an opted-in user, `aiProcessing=queued` means a versioned extraction job awaits a future consumer. No text or audio goes to a provider. Revocation or deletion invalidates pending work. Terminal worker codes include `too_short`, `unsupported_audio`, `corrupt_audio`, `invalid_storage_key` and `unsupported_source`. Storage and inference retries can report `handler_error` or `lease_expired`. For integrity failures, retain the source and contact the operator before attempting a retry.
 
 | Response | Client action |
 |---|---|

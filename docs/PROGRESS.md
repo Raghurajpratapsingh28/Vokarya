@@ -1,6 +1,27 @@
-# AI Pendant backend · Phase 3
+# AI Pendant backend · Phase 4
 
-## Recording ingestion and durable jobs · 25 December 2026
+## Local CPU speech and conversation evidence · 25 December 2026
+
+The independent worker now processes authenticated uploads into durable, timestamped transcripts. Both real models ran locally. English smoke passed. **Hindi and alternating-language quality is inadequate for unattended use.** The provider integration remains disabled. See [worker operations](runbooks/worker.md), [database evidence](DATABASE.md#transcript-evidence-and-grouping) and [measurements](TESTING.md#speech-benchmark).
+
+- Added `worker/audio.py`, `speech.py` and `weights.py`. Updated `worker/worker.py`, `jobs.py`, pinned requirements and Dockerfile. Updated Compose base and development overlay, `.dockerignore`, `.env.example`, `scripts/setup.mjs` and Makefile. One CPU handler loads a hash-verified offline Tiny or Base model. Both public caches are local and ignored.
+- Added `db/migrations/006_transcription.sql` and regenerated `prisma/schema.prisma`. Results use live lease checks, owner locks, versioned evidence and transactionally grouped sources. The chosen capture gap is five minutes within an owner, binding and session. A new conversation revision supersedes old extraction work. Only opted-in groups with ready speech can queue extraction. No extraction handler runs.
+- Extended `api/integration/recordings.ts` and `scripts/integration.py`. Added `worker/tests/test_speech.py`, `speech_postgres.py` and `speech_smoke.py`. Updated README, PRD reference, architecture, API, database, deployment, development, security, testing, ADRs 004–006, startup, troubleshooting and health runbooks. Added `docs/runbooks/worker.md` and extended `scripts/graph_stage.py`. The canonical PRD and public wire schema remain unchanged.
+
+### Verification
+
+- `make models` passed after adding the composite uniqueness required for the Prisma evidence relation. Reviewed the regenerated schema. `make contracts` passed without public contract changes. `make check` passed formatting, lint, shell syntax, typechecks, 7/7 Node and 10/10 Python unit tests, builds, both Compose configurations, Prisma validation and contract drift. Unit inference is mocked. The bounded μ-law decoder and bundled VAD were exercised locally.
+- `make integration` passed 19/19 Node tests, clean and repeated migrations, constraints, seeds, legacy upgrade, checksum and Prisma drift checks on disposable PostgreSQL 14.17. Real PostgreSQL and private-volume tests with mocked recognition passed concurrent claims, retries, rollback, lease expiry, restart, cancellation, corrupt bytes, silence, timestamps, version races, two-user isolation, grouping and late bridges. `make smoke-recording` passed 9/9.
+- `make weights MODEL=tiny` and `MODEL=base` verified both pinned caches. `make smoke-transcription` passed for each model on three licensed LibriSpeech clips with real authenticated uploads, separate worker processes, nonempty timestamped segments, model metadata, no extraction without opt-in and clean shutdown. A Linux ARM64 production image built on Docker Desktop. Both INT8 models transcribed a licensed English clip with networking disabled. Host and container dependency checks passed. A separate Tiny smoke run passed with a locally converted μ-law LibriSpeech sample and VAD enabled. The final offline production image passed near-silence VAD and real English speech on both models.
+- `make benchmark` completed three local comparisons. The English WER was 10% for Tiny and 8.33% for Base, Hindi 100% and 103.23%, alternating 80.39% and 77.12%. No Hindi-only result passed the review guard. Initial language detection was correct for the single-language clips. WER counts script mismatches. No transcript or waveform is in the report.
+- `make start`, `make smoke` and `make status` passed on the local Compose stack. PostgreSQL 17.10 and the API were healthy, migration exited zero, liveness and readiness returned 200. The worker reported one Tiny INT8 handler. The private network is internal and the worker could read but could not write the recording mount. The development stack remains running. No remote deployment or paid provider was used.
+- Refreshed `graphify-out/GRAPH_REPORT.md`, `graph.json` and the offline `graph.html` from 35 supported code files and 26 documents. Verified 381 nodes, 1,000 edges, 10 communities, source paths, endpoint coverage, credential exclusions, inline viewer JavaScript and Graphify queries for readiness, transcription and speech_handler.
+
+### Remaining work and next gate
+
+Evaluate more consented Hindi, English and natural code-switching data, quiet speech, noise, hallucination and alignment. Verify sustained RTF with headroom, VAD and resource use under real Oracle ARM64 API load. These local runs do not qualify the small server. The ONNX runtime may emit an identifier initialization warning on read-only hosts. Telemetry events are disabled before VAD and Docker isolates the worker. Live traffic capture, physical device recordings, full retention/erasure, encrypted restore and remote CI remain unverified. Phase 5 should implement a separate consent-, revision- and budget-checked text consumer, exact evidence validation and review controls. Transcript display and correction APIs remain future work. Keep external processing off until release gates pass.
+
+## Recording ingestion and durable jobs (historical) · 25 December 2026
 
 The API supports authenticated resumable uploads and delayed sync on the private recording volume. See [mobile contract](API.md#recordings), [ingestion sequence](ARCHITECTURE.md#ingestion-sequence) and [queue states](DATABASE.md#job-state-machine). The production worker recovers expired leases. Its handler registry is empty until Phase 4, so uploaded clips remain queued. No transcription or external AI processing runs.
 

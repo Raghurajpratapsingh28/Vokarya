@@ -12,7 +12,7 @@ flowchart TB
     end
     subgraph Private[internal network]
       API[Fastify port 3000]
-      Worker[Python lease recovery]
+      Worker[Single CPU speech worker]
       D[(PostgreSQL port 5432)]
       M[One-shot migrator]
     end
@@ -23,6 +23,7 @@ flowchart TB
     D --> PG[(postgres volume)]
     API --> Audio[(recordings volume)]
     Worker -->|read only| Audio
+    Worker -->|read only| Weights[(Persistent local models directory)]
     Proxy --> Certs[(caddy_data and caddy_config)]
   end
 ```
@@ -33,7 +34,7 @@ Caddy joins edge and private. PostgreSQL, migration and worker use only private.
 |---|---|---|
 | Database | 1 GiB | Limit pool sizes and monitor disk growth |
 | API | 384 MiB | Three pooled connections |
-| Worker | 3 GiB | 0.70 CPU, one thread, no inference yet |
+| Worker | 3 GiB | 0.70 CPU, one resident model, one inference thread by default |
 | Proxy | 128 MiB | Automatic certificate storage |
 
 Allow remaining memory for the VM, Docker, filesystem cache and migration. Verify performance under load and monitor CPU, OOM kills, volume capacity, backup size and provider spend. Oracle allocations and network charges require account-specific verification.
@@ -49,7 +50,7 @@ Delivery, paid services and DNS changes remain manual future work. No deployment
 
 ## Recording volume and queue
 
-Run setup before upgrading local Compose so the migrator can enable the independent worker login. Provision a different random 64-character hex password in production. The migrator creates the limited `pendant_worker` role and enables a login on first bundled setup. Coordinate later rotation inside PostgreSQL. The worker receives only its own PG settings. Confirm `queue_ready` and zero registered handlers. Each worker uses one persistent connection and has a read-only recording mount.
+Run setup before upgrading local Compose so the migrator can enable the independent worker login. Provision a different random 64-character hex password in production. The migrator creates the limited `pendant_worker` role and enables a login on first bundled setup. Coordinate later rotation inside PostgreSQL. The worker receives only its own PG settings. Stage verified weights before starting the worker. Confirm `queue_ready` with one transcribe handler and a supported compute type. See the [worker runbook](runbooks/worker.md). Each worker uses one persistent connection and has a read-only recording mount.
 
 Mount an encrypted, persistent POSIX filesystem at `/recordings`. The API UID 1000 needs read/write access. Set the root directory to UID 1000, GID 10001 and mode 2750 for inherited worker group access. Verify ownership on first startup and after restoration. Owner directories and files use modes 0750 and 0640 or stricter. Both partial and final files live on that same filesystem. Check directory sync and atomic rename support. Keep this path outside the Caddy document tree. Use a single API instance for the initial host.
 

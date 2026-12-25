@@ -13,6 +13,9 @@ services:
       target: development
     volumes:
       - ./worker/worker.py:/app/worker.py:ro
+      - ./worker/speech.py:/app/speech.py:ro
+      - ./worker/audio.py:/app/audio.py:ro
+      - ./worker/weights.py:/app/weights.py:ro
       - ./worker/jobs.py:/app/jobs.py:ro
       - ./contracts/jobs.json:/app/contracts/jobs.json:ro
 networks:

@@ -3,7 +3,7 @@ RUFF ?= $(if $(wildcard .venv/bin/ruff),$(CURDIR)/.venv/bin/ruff,ruff)
 PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
 help:
-	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | smoke-recording | status | stop | backup | restore FILE=... | deploy (preflight only)'
+	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | smoke-recording | weights MODEL=tiny | smoke-transcription SAMPLE=... | benchmark SAMPLE=... | status | stop | backup | restore FILE=... | deploy (preflight only)'
 setup:
 	node scripts/setup.mjs
 	npm ci --ignore-scripts --no-fund --no-audit
@@ -50,3 +50,13 @@ smoke:
 	node --env-file-if-exists=.env scripts/smoke.mjs
 deploy:
 	sh scripts/deploy.sh
+
+.PHONY: weights smoke-transcription benchmark
+MODEL ?= tiny
+weights:
+	$(PYTHON) worker/weights.py "$(MODEL)"
+smoke-transcription:
+	$(PYTHON) scripts/integration.py --smoke-transcription
+benchmark:
+	WHISPER_MODEL=tiny $(PYTHON) scripts/integration.py --benchmark
+	WHISPER_MODEL=base $(PYTHON) scripts/integration.py --benchmark

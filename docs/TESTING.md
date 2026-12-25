@@ -20,8 +20,51 @@ Run `make smoke-recording` from the project root for the focused HTTP workflow. 
 
 ## Container checks
 
-Run `make start`, `make status`, `make smoke` and `make migrate` twice. Check that migration exited zero and the worker reports `queue_ready` with zero handlers. On a disposable stack, stop `db` with `docker compose -f compose.yaml -f compose.dev.yaml stop db`. Expect live 200 and ready 503. Use `start db` in the same command and retry smoke without an API restart. Follow the [backup drill](runbooks/backup-restore.md), then `make stop`. Validate TLS, production image and SMTP delivery separately in authorized environments.
+Run `make start`, `make status`, `make smoke` and `make migrate` twice. Check that migration exited zero and the worker reports `queue_ready` with one handler after cache staging. On a disposable stack, stop `db` with `docker compose -f compose.yaml -f compose.dev.yaml stop db`. Expect live 200 and ready 503. Use `start db` in the same command and retry smoke without an API restart. Follow the [backup drill](runbooks/backup-restore.md), then `make stop`. Validate TLS, production image and SMTP delivery separately in authorized environments.
 
 ## Remaining release gates
 
 Verify provisioning and real BLE gesture policy, on-device codec compatibility, CPU throughput, encrypted restore, retention and completed export and deletion. Benchmark at least 30 consented Hindi, English and mixed clips for quality, memory, silence and processing-time ratio on ARM64. Verify no audio egress. For AI, require explicit opt-in, budget controls and evidence checks against at least 50 labeled cases including prompt injection, ambiguous dates, corrections and cancellations. See PRD section 11.
+
+## Speech benchmark
+
+`make check` uses mocked recognition and tests real bounded PCM and μ-law decoding, missing weights, input validation, CPU capability selection, quality, offsets and cancellation. `make integration` uses mocked model output with real storage, restricted SQL, lease and version races, transactional rollback, reclaims, consent, soft deletion, delayed bridges, source isolation and extraction deduplication. Neither command downloads a model or tests speech accuracy.
+
+For real inference use the [worker setup](runbooks/worker.md). Provide a private file or a directory containing only 1–10 approved canonical [v1 WAVs](API.md#recordings). Keep optional UTF-8 references in equally private same-stem `.txt` files outside the checkout. Use clips with clear speech for smoke. Do not use customer data, upload samples to a provider or include audio or reference text in logs or Git.
+
+```sh
+make weights MODEL=tiny
+make weights MODEL=base
+make smoke-transcription SAMPLE=/private/english.wav
+make smoke-transcription WHISPER_MODEL=base SAMPLE=/private/english.wav
+make benchmark SAMPLE=/private/permitted-clips
+```
+
+Both paths upload locally via authenticated loopback HTTP to temporary storage and a disposable socket-only PostgreSQL cluster. Smoke launches the actual worker process as the restricted database user, requires ready speech, checks absolute timestamps, quality metadata and conversation evidence, verifies no extraction without opt-in and sends SIGTERM. Benchmark runs each model in a fresh Python process with a fresh queue. It times claim through durable commit, including decode and complete consumption of the inference generator. Load time is reported separately. CPU is process time divided by elapsed time, and peak RSS covers the entire Python process. Queue counts are before and after the test workload. Keep the system otherwise idle for capacity measurements.
+
+RTF equals processing seconds divided by original recorded seconds. At 12 recorded hours per day a single continuous worker requires RTF below 2 with additional safety margin. Clearing an hour of audio each hour requires below 1. Load, contention, retries, temperature, backlog spikes and data-dependent decoding matter. Recheck under realistic concurrent API load on the target VM, measuring sustained backlog, effective CPU limits, peak RSS, segment alignment and language retention. Review the [worker runbook](runbooks/worker.md) for live backlog monitoring.
+
+WER uses case-folded NFC text, punctuation mapped to spaces, whitespace tokenization and total word edit distance divided by reference words for clips with references. It can exceed 100% due to insertions. Script differences and spelling variants count as errors. Missing references yield null if none are present. Language labels describe initial detection. A ready flag is a heuristic and cannot substitute for human review.
+
+### Local fixture provenance
+
+- English used the first three validation utterances 1272-128104-0000 through 0002 from the [LibriSpeech subset at revision 5be9148](https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy/tree/5be91486e11a2d616f4ec5db8d3fd248585ac07a), [LibriSpeech by Panayotov et al.](https://www.openslr.org/12), CC BY 4.0.
+- Hindi used the first three audio entries in the [Google FLEURS](https://huggingface.co/datasets/google/fleurs) hi_in test archive, in order, stems 10011266027513218401, 10014385262415025488 and 10015817292782645020, labels from column four of test.tsv. FLEURS by Conneau et al., CC BY 4.0.
+- Both sources use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Decode locally to mono 16 kHz signed little-endian PCM using FFmpeg, pad to the next whole millisecond only if needed and wrap with Python wave using one channel and two-byte samples. For the switching stress test concatenate the raw sample arrays and references in Hindi 1, English 1, Hindi 2, English 2, Hindi 3, English 3 order before wrapping. This edit switches between read recordings. Natural code-switching, pendant noise, long sessions and speaker overlap remain untested.
+
+### Observations on 25 December 2026
+
+Native macOS ARM64, INT8, one thread, VAD off. Single runs on a shared development machine with warm local files. Docker Desktop and other checks shared the host during parts of verification. Results are illustrative only.
+
+| Set | Model | Audio s | Load s | Work s | RTF | CPU s | CPU % | Peak MiB | Queue | Ready | WER |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| English | Tiny | 23.155 | 0.314 | 2.193 | 0.0947 | 2.093 | 95.4 | 322.8 | 3 → 0 | 3 | 10.00% |
+| English | Base | 23.155 | 0.305 | 3.901 | 0.1685 | 3.852 | 98.7 | 528.7 | 3 → 0 | 3 | 8.33% |
+| Hindi | Tiny | 37.92 | 0.21 | 2.361 | 0.0623 | 2.227 | 94.3 | 384.0 | 3 → 0 | 0 | 100.00% |
+| Hindi | Base | 37.92 | 0.314 | 5.144 | 0.1357 | 4.898 | 95.2 | 442.3 | 3 → 0 | 0 | 103.23% |
+| Alternating | Tiny | 61.075 | 0.239 | 4.126 | 0.0676 | 3.728 | 90.4 | 366.5 | 1 → 0 | 1 | 80.39% |
+| Alternating | Base | 61.075 | 0.646 | 4.308 | 0.0705 | 4.226 | 98.1 | 434.4 | 1 → 0 | 0 | 77.12% |
+
+Both models detected English on all three English clips. Base made five word edits and Tiny made six on 60 reference words. Both detected Hindi on all three Hindi clips but produced no Devanagari letters. All six results were flagged low quality. The 93 reference words yielded 93 edits for Tiny and 96 for Base. The 153-word alternating test had high error rates even when a result cleared the heuristic. These results block unattended reliance on Hindi and mixed-language output. Expand evaluation with human review before selecting a rollout model.
+
+Both models also ran on a licensed English sample in a read-only Linux ARM64 container with Docker networking disabled, 0.70 CPU and 3 GiB memory. These tests establish local execution and file compatibility. They do not establish Oracle throughput or quality. No Oracle host or external speech API was used.

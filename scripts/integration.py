@@ -1,5 +1,6 @@
 """Use only a new private socket and a disposable data directory."""
 
+import json
 import os
 import secrets
 import shutil
@@ -31,6 +32,24 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
             )
         )
     }
+    speech = "--smoke-transcription" in sys.argv or "--benchmark" in sys.argv
+    if speech:
+        if not env.get("SAMPLE"):
+            raise SystemExit("Supply SAMPLE=/private/path/to/permitted.wav")
+        sample = Path(env["SAMPLE"]).absolute()
+        samples = sorted(sample.glob("*.wav")) if sample.is_dir() else [sample]
+        if not 1 <= len(samples) <= 10 or any(
+            path.is_symlink()
+            or not path.is_file()
+            or not 44 <= path.stat().st_size <= 9600044
+            for path in samples
+        ):
+            raise SystemExit("Expected 1-10 permitted local v1 WAV clips")
+        env["PENDANT_SPEECH_SAMPLES"] = json.dumps([str(path) for path in samples])
+        env["RECORDINGS_DIR"] = str(base / "clips")
+        env["WHISPER_MODEL_DIR"] = str(
+            Path(env.get("WHISPER_MODEL_DIR", "models")).absolute()
+        )
     runtime_password = secrets.token_hex(32)
 
     def connection(user, db):
@@ -67,7 +86,15 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
         stdout=subprocess.DEVNULL,
     )
     run(
-        "pg_ctl", "-D", data, "-l", base / "log", "-o", f"-h '' -k {tmp}", "-w", "start"
+        "pg_ctl",
+        "-D",
+        data,
+        "-l",
+        base / "log",
+        "-o",
+        f"-h '' -k {tmp} -c log_min_error_statement=panic -c log_parameter_max_length_on_error=0 -c log_error_verbosity=terse",
+        "-w",
+        "start",
     )
     try:
         run("createdb", "pendant")
@@ -101,7 +128,7 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                     "--test",
                     *(
                         ["--test-name-pattern=recording smoke"]
-                        if "--smoke-recording" in sys.argv
+                        if "--smoke-recording" in sys.argv or speech
                         else []
                     ),
                     "api/integration/security.test.ts",
@@ -126,10 +153,21 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 raise RuntimeError("Sensitive output in integration tests")
             print(output)
             tests.check_returncode()
+            if speech:
+                sql("ALTER ROLE pendant_worker LOGIN")
+                run(
+                    sys.executable,
+                    "-m",
+                    "tests.speech_smoke",
+                    "benchmark" if "--benchmark" in sys.argv else "smoke",
+                    cwd="worker",
+                )
+                sys.exit(0)
             if "--smoke-recording" in sys.argv:
                 print("Authenticated recording smoke passed")
                 sys.exit(0)
             run(sys.executable, "-m", "tests.queue_postgres", cwd="worker")
+            run(sys.executable, "-m", "tests.speech_postgres", cwd="worker")
         env["PGDATABASE"] = "upgrade"
         run("createdb", "upgrade")
         env["DATABASE_URL"] = connection("postgres", "upgrade")

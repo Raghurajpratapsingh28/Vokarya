@@ -9,7 +9,7 @@ from threading import Event
 from time import monotonic
 from uuid import UUID
 
-from psycopg import Connection
+from psycopg import Connection, Rollback
 
 root = Path(__file__).resolve().parent
 if not (root / "contracts").exists():
@@ -28,14 +28,17 @@ class Job:
     attempts: int
 
 
-# A handler computes outside a transaction. Apply results only after winning
-# the conditional completion update, on the same connection and transaction.
-Commit = Callable[[Connection, Job], None]
+# Result writers check the live lease before writing. The final conditional
+# completion is a second fence. Losing it rolls back the whole transaction.
+Commit = Callable[[Connection, Job], bool | None]
 Handler = Callable[[Job, Event], Commit]
 
 
 class PermanentFailure(Exception):
     """Invalid input which will not improve with retries."""
+
+    def __init__(self, reason: str | None = None):
+        self.reason = reason
 
 
 class Queue:
@@ -62,12 +65,19 @@ class Queue:
         if outcome == "succeeded" and commit is None:
             raise ValueError("completion requires a result writer")
         with self.db.transaction():
+            if (
+                outcome == "succeeded"
+                and commit is not None
+                and commit(self.db, job) is False
+            ):
+                raise Rollback()
             won = self.db.execute(
                 "SELECT finish_job(%s,%s,%s)", (job.id, job.lease_token, outcome)
             ).fetchone()[0]
-            if won and outcome == "succeeded" and commit is not None:
-                commit(self.db, job)
-            return won
+            if not won:
+                raise Rollback()
+            return True
+        return False
 
     def process(self, job: Job, handler: Handler, stop: Event) -> None:
         cancelled = Event()
@@ -88,15 +98,26 @@ class Queue:
                         deadline = monotonic() + POLICY["heartbeatSeconds"]
                 try:
                     commit = task.result()
-                except PermanentFailure:
-                    self.finish(job, "failed")
+                except PermanentFailure as exc:
+                    if exc.reason is None:
+                        self.finish(job, "failed")
+                    else:
+                        self.db.execute(
+                            "SELECT fail_speech(%s,%s,%s)",
+                            (job.id, job.lease_token, exc.reason),
+                        )
                 except Exception:
                     self.finish(job, "retry")
                 else:
                     if stop.is_set() or not callable(commit):
                         self.finish(job, "retry")
                     else:
-                        self.finish(job, "succeeded", commit)
+                        try:
+                            self.finish(job, "succeeded", commit)
+                        except Exception:
+                            # No result or exception text in logs. A broken connection
+                            # falls through to lease recovery on the next poll.
+                            self.finish(job, "retry")
             finally:
                 cancelled.set()
 
