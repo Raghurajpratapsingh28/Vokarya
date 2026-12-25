@@ -84,6 +84,30 @@ BEGIN
     RAISE EXCEPTION 'Duplicate reminder accepted';
   EXCEPTION WHEN unique_violation THEN NULL;
   END;
+  INSERT INTO reminders(user_id,task_id,scheduled_at,dedupe_key,status)
+    VALUES(owner_id,task,now()+interval '1 hour','window','scheduled');
+  BEGIN
+    INSERT INTO reminders(user_id,task_id,scheduled_at,dedupe_key,status)
+      VALUES(owner_id,task,now()+interval '2 hours','second','scheduled');
+    RAISE EXCEPTION 'Second active schedule accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  UPDATE tasks SET due_through=current_date+2 WHERE id=task;
+  IF EXISTS(SELECT FROM reminders WHERE task_id=task AND status='scheduled') THEN
+    RAISE EXCEPTION 'Deadline window change failed to cancel';
+  END IF;
+  SET LOCAL ROLE pendant_ai;
+  BEGIN
+    INSERT INTO tasks(user_id,title,status) VALUES(owner_id,'worker','confirmed');
+    RAISE EXCEPTION 'Worker confirmed a new task';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    UPDATE tasks SET status='confirmed' WHERE id=task;
+    RAISE EXCEPTION 'Worker modified a reviewed task';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  RESET ROLE;
 END $$;
 SET LOCAL ROLE pendant_api;
 SELECT id FROM jobs LIMIT 0;

@@ -17,3 +17,7 @@ Repeat initiation with the same metadata. The client retains the source and resu
 If a committed clip fails verification, preserve evidence privately, check the mount and restore verified bytes from the encrypted backup. Retry status before releasing the phone copy. Never mark a job complete by hand. If the database is unavailable keep the matching volume snapshot until the ledger and recording rows have been restored.
 
 For an overdue alert, stale grant or uncompleted removal, use [companion recovery](companion.md). Keep the dirty-day guard in place during journal recovery. A 409 recomputing response is preferable to redisplaying invalidated evidence.
+
+## Production gate
+
+Use [rollback](rollback.md) for any failed release. The table's Make smoke and migration commands are for development. For production use the managed driver, inspect the ledger from the private database and use `make observe`. A failed image or vulnerability gate blocks activation. Keep the last verified release and resolve the first error. A post-migration failure can leave a pending release. Never run an old migrator to repair it. If disk pressure persists, suspend uploads, preserve existing data and expand storage or clear only reviewed expendable files. Do not prune Docker globally.

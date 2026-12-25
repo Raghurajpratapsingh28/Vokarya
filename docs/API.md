@@ -178,3 +178,18 @@ POST `/tasks/{id}/reminders` explicitly schedules an absolute instant for a conf
 4. Account exports include profile, preferences, device metadata, active recordings and transcripts, conversations, journal hours, points, tasks and noncancelled reminders. Day exports select records by local date, with evidence-linked tasks also included on the source day. No raw audio, passwords, storage paths or session credentials are included.
 
 DELETE `/recordings/{id}` or `/conversations/{id}` returns `ok`, `removalId` and `offlineCleanupPending`. Deleting a group deletes all its associated clips. GET `/removals/{removalId}` tracks pending or complete server cleanup. DELETE `/account` returns a separate 202 receipt and revokes sessions immediately. Support can verify completion by receipt ID. There is no anonymous receipt lookup. These responses cannot confirm remote device cleanup. Stop retries, securely clear affected local copies and cached exports, cancel native alarms and reconcile with the pendant on reconnect. See [retention and restore](runbooks/companion.md).
+
+## Release examples
+
+Examples below assume a dedicated development instance with synthetic data. Use a local protected header file containing the signed bearer header for authenticated requests. Do not put tokens on the command line or include them in trace output. Use the real HTTPS base only after operator approval.
+
+```bash
+BASE=http://127.0.0.1:3000
+curl --fail-with-body "$BASE/health/live"
+read -r -p 'Path to a mode 0600 synthetic session header file > ' AUTH_FILE
+curl --fail-with-body -H "@$AUTH_FILE" "$BASE/v1/today"
+curl --fail-with-body -H "@$AUTH_FILE" "$BASE/v1/recordings?limit=10"
+curl --fail-with-body -H "@$AUTH_FILE" "$BASE/v1/tasks?limit=10"
+```
+
+Expect 200 on successful reads. Use nextCursor only with the same filters. On 401 reauthenticate, on 409 refresh state and resolve the conflict, and on 429 wait for Retry-After. A 413 at the gateway can precede a JSON response. Keep all chunks within the documented limit. Reminder responses represent server-side delivery. Changes to either end of a deadline window cancel outstanding alarms. A new alert requires an explicit future schedule.

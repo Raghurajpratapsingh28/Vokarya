@@ -47,7 +47,7 @@ flowchart TD
   PrismaCLI[prisma.config.ts] --> Env
   Migrator[scripts/migrate.ts] --> Env
   Migrator --> Script[db/migrate.sh]
-  Script --> SQL[Ordered migrations 001 through 008]
+  Script --> SQL[Ordered migrations 001 through 009]
   SQL --> Tables
   Routes --> Ingestion[recordings/service.ts]
   Ingestion --> Volume[recordings/volume.ts]
@@ -219,3 +219,23 @@ sequenceDiagram
 ```
 
 The API owns the authenticated inbox, reminder dispatch and storage sweeps. The Python text worker reruns affected dates locally. Neither model can schedule a reminder. See [ADR 009](adr/009-companion.md) and [mobile integration](P0.md).
+
+## Manual release
+
+```mermaid
+flowchart LR
+  CI[Main PR, push or manual CI] --> Checks[Isolated tests and image scans]
+  Operator[Host operator] --> Lock[Exclusive release lock]
+  Lock --> Archive[Fetch reviewed Git SHA]
+  Archive --> Verify[Disposable checks and ARM64 builds]
+  Verify --> Backup[Encrypted PostgreSQL backup]
+  Backup --> Migrate[Transactional migration]
+  Migrate --> Update[Changed application services only]
+  Update --> Ready[Private readiness and HTTPS liveness]
+  Ready -->|success| State[Save current and previous manifests]
+  Ready -->|failure| Pending[Retain pending candidate]
+  Pending -->|explicit rollback| Prior[Known-good images with current schema]
+  Prior --> Ready
+```
+
+The CI job has no path to the host. See [release](RELEASE.md) and [topology](DEPLOYMENT.md).

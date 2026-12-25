@@ -1,6 +1,6 @@
 # 005 · Local CPU transcription
 
-Accepted for the backend proof of concept. Use multilingual [Faster Whisper](https://github.com/SYSTRAN/faster-whisper) 1.2.1 and CTranslate2 4.9.5 on the pinned Python 3.13.9 slim Bookworm image. The binary-only Linux ARM64 build includes NumPy 2.5.5, PyAV 19.1.0 with FFmpeg libraries (libavcodec 63.24.100) and ONNX Runtime 1.32.0 for bundled Silero. See [dependency pins](../../worker/requirements.txt). Use no GPU, hosted speech provider, runtime download or additional broker.
+Accepted for the backend proof of concept. Use multilingual [Faster Whisper](https://github.com/SYSTRAN/faster-whisper) 1.2.1 and CTranslate2 4.9.5 on the pinned Python 3.13.18 slim Bookworm image. The binary-only Linux ARM64 build includes NumPy 2.5.5, PyAV 19.1.0 with FFmpeg libraries (libavcodec 63.24.100) and ONNX Runtime 1.32.0 for bundled Silero. See [dependency pins](../../worker/requirements.txt). Use no GPU, hosted speech provider, runtime download or additional broker.
 
 Tiny is the initial resource-conservative default. Base is selectable for comparison. Pin complete [Tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) and [Base](https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66) revisions. Load one model per process, prefer runtime-confirmed INT8 and use one active claim, one model worker and one CPU thread initially. The offline cache and VM storage are the only additional infrastructure. No per-minute speech API charge.
 

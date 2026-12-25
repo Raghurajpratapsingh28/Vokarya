@@ -1,6 +1,6 @@
 # Development
 
-Use Node 22.24.0 (`nvm install` then `nvm use`), npm 10, Python 3.13.9, Make, OpenSSL, Docker and Compose v2. Use an isolated environment for Python tools.
+Use Node 22.24.0 (`nvm install` then `nvm use`), npm 10.9.9, Python 3.13.18, Make, OpenSSL, Docker and Compose v2. Use an isolated environment for Python tools.
 
 ```sh
 python3 -m venv .venv
@@ -36,7 +36,8 @@ make smoke
 | `make migrate` | Apply ordered migrations, also run on startup |
 | `make smoke` | Loopback HTTP assertions |
 | `make backup` / `make restore FILE=...` | Local database drill in a new database |
-| `make deploy` | Production configuration preflight only. Remote deployment is future work. |
+| `make preflight` | Validate host prerequisites and protected production configuration. |
+| `make deploy`, `make rollback`, `make resume` | Explicit server-side actions. Follow [the release checklist](RELEASE.md). |
 
 ## Database connection
 
@@ -70,3 +71,20 @@ The installed HTML exporter references a remote script. For offline use, install
 ## Companion changes
 
 The new services live in `api/src/memory/`. Run `make integration` for the complete disposable flow, including the TypeBox to OpenAPI response checks. Keep the private relay disabled. The protected inbox requires no push setup. For the optional encrypted database path use `make backup-encrypted` and `make restore-encrypted` according to the [drill](runbooks/backup-restore.md#encrypted-database-drill). GnuPG and Bash are host tools for that path only. See [ADR 009](adr/009-companion.md).
+
+## Release verification
+
+Use Python 3.13 and a separate virtual environment for `scripts/requirements-audit.txt`. Add only the two command links to PATH as shown in [host setup](RELEASE.md). Install the locked JS and Python development dependencies as above. CI checks PRs to main, pushes to main and manual dispatch. The default job uses Linux x64. Select the Linux ARM64 runner for qualification when available. Actions have read-only repository access. The job neither publishes images nor deploys.
+
+| Command | Scope |
+|---|---|
+| `make logs` | Bounded local API and worker logs |
+| `make scan` | npm and Python package advisories, OpenAPI and offline candidate secret checks |
+| `python3 scripts/security.py images pendant-{api,migrate,worker,ai,proxy,db}:candidate` | Bash after CI-style native production builds. Downloads public advisories separately. Scans local exported images sequentially with networking off |
+| `make release-test` | Driver unit and failure paths, included in check |
+| `make drill` | [Private Docker rehearsal](TESTING.md#release-drills) with synthetic data, real encrypted restore and simulated rollback |
+| `make soak MODEL=tiny SAMPLE=/private/clips` | Local authorized metadata reads during a real speech batch |
+| `make observe` | Managed host aggregate metrics |
+| `make prod-backup` and `make prod-restore` | Managed encrypted database drill, with separate recipient or file input. Follow [recovery instructions](runbooks/backup-restore.md) |
+
+Review new dependencies and all service digests in [ADR 010](adr/010-release.md). Rerun the scans after updating images. Package checks need public advisory access. Do not post private source code to an indexing service.

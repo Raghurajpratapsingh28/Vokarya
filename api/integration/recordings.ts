@@ -1,3 +1,4 @@
+import { soak, databaseBytes } from './soak.ts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -152,6 +153,7 @@ export async function exerciseRecordings(
   });
   // scripts/integration.py supplies only explicitly authorized local test files.
   if (process.env.PENDANT_SPEECH_SAMPLES) {
+    const before = await databaseBytes(admin);
     const samples: string[] = JSON.parse(process.env.PENDANT_SPEECH_SAMPLES);
     for (const [sequence, sample] of samples.entries()) {
       const bytes = await readFile(sample);
@@ -170,6 +172,7 @@ export async function exerciseRecordings(
       }
       assert.equal((await finalize(clip.id)).transcription, 'queued');
     }
+    if (process.env.PENDANT_SOAK) await soak(admin, base, token, before);
     return;
   }
   const [a, b] = await Promise.all([start(), start()]);

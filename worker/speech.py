@@ -1,6 +1,8 @@
 """Local-only inference and the leased PostgreSQL speech handler."""
 
+import json
 import logging
+from time import monotonic
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -186,8 +188,21 @@ def speech_handler(db: Connection, recognizer: Recognizer, directory: Path) -> H
         if row is None:
             raise PermanentFailure("unsupported_source")
         source = Source(*row)
+        started = monotonic()
         audio = read_clip(directory, job, source)
         result = recognizer.transcribe(audio, source.duration_ms, cancelled)
+
+        elapsed = monotonic() - started
+        print(
+            json.dumps(
+                {
+                    "event": "speech_inference",
+                    "seconds": round(elapsed, 3),
+                    "rtf": round(elapsed * 1000 / source.duration_ms, 4),
+                }
+            ),
+            flush=True,
+        )
 
         def publish(connection: Connection, current: Job) -> bool:
             if current != job or cancelled.is_set():

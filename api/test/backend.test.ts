@@ -4,7 +4,7 @@ import { createApp } from '../src/app.ts';
 import { createTestMailbox } from '../src/auth/test-mail.ts';
 import { loadConfig, securityConfig } from '../src/config.ts';
 import { instant } from '../src/memory/common.ts';
-import { notificationAdapter } from '../src/memory/reminders.ts';
+import { notificationAdapter, relayAddressAllowed } from '../src/memory/reminders.ts';
 
 const valid = { DATABASE_URL: 'postgresql://pendant_api@db:5432/pendant' };
 test('defaults are loopback and a small non-admin pool', () => {
@@ -136,4 +136,37 @@ test('reject DST gaps and folds and preserve non-hour offsets', () => {
     instant('2026-01-01', '00:00', 'Asia/Kathmandu').toISOString(),
     '2025-12-31T18:15:00.000Z',
   );
+});
+
+test('relay refuses internal addresses, literal hosts and non-TLS destinations', () => {
+  for (const ip of [
+    '0.0.0.0',
+    '127.0.0.1',
+    '169.254.169.254',
+    '192.168.1.1',
+    '172.17.0.1',
+    '10.0.0.1',
+    '100.64.0.2',
+    '::1',
+    '::ffff:127.0.0.1',
+    '255.255.255.255',
+  ])
+    assert.equal(relayAddressAllowed(ip), false);
+  assert.equal(relayAddressAllowed('1.1.1.1'), true);
+  for (const value of [
+    'http://push.example.com',
+    'https://127.0.0.1',
+    'https://[::1]',
+    'https://push.example.com:9443',
+    'https://user@push.example.com',
+    'https://push.example.com/?key=1',
+  ]) {
+    assert.throws(() =>
+      notificationAdapter({
+        NOTIFICATION_RELAY_ENABLED: 'true',
+        NOTIFICATION_RELAY_URL: value,
+        NOTIFICATION_RELAY_KEY: 'x'.repeat(32),
+      }),
+    );
+  }
 });

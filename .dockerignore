@@ -23,3 +23,6 @@
 !worker/ai/*.py
 !worker/ai/requirements.txt
 !contracts/extraction.json
+
+!infra/
+!infra/Caddyfile

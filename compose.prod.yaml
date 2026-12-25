@@ -1,7 +1,22 @@
 name: pendant-prod
 services:
+  db:
+    image: pendant-db:${RELEASE_ID:-candidate}
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: database
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  migrate:
+    image: pendant-migrate:${RELEASE_ID:-candidate}
+  worker:
+    image: pendant-worker:${RELEASE_ID:-candidate}
+  ai:
+    image: pendant-ai:${RELEASE_ID:-candidate}
   api:
-    networks: [mail]
+    image: pendant-api:${RELEASE_ID:-candidate}
+    networks: [gateway, mail]
     environment:
       SMTP_HOST: ${SMTP_HOST:?provide SMTP host}
       SMTP_USER: ${SMTP_USER:?provide SMTP login}
@@ -9,23 +24,39 @@ services:
       MAIL_FROM: ${MAIL_FROM:?provide verified sender}
       TRUST_PROXY: "1"
   proxy:
-    image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
-    networks: [edge, private]
+    image: pendant-proxy:${RELEASE_ID:-candidate}
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    networks: [edge, gateway]
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?configure production DNS}
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
     depends_on:
       api: {condition: service_healthy}
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
+    stop_grace_period: 30s
     mem_limit: 128m
+    pids_limit: 64
+    cpus: 0.25
     restart: unless-stopped
 networks:
   edge:
+  gateway:
+    internal: true
   mail:
 volumes:
   caddy_data:

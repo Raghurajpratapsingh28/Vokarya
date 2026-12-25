@@ -4,4 +4,4 @@ From the root, run `make setup check`. Use `make weights MODEL=tiny` or stage th
 
 Use `make stop` to preserve named volumes. Rebuild with `make start` after dependency changes. If migration failed, inspect the [failure guide](failures.md) before retrying. Production has a separate [preflight](../DEPLOYMENT.md).
 
-Check that migration 008 applied, the API has a private writable recording mount and the optional notification relay remains off unless explicitly authorized. Verify pending removal and delivery counts according to [companion operations](companion.md).
+Check that migration 009 applied, the API has a private writable recording mount and the optional notification relay remains off unless explicitly authorized. Verify pending removal and delivery counts according to [companion operations](companion.md).

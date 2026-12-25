@@ -12,6 +12,7 @@
 | 006_transcription | Fenced speech writes, segment times and quality, versioned conversation sources and extraction invalidation |
 | 007_notes | Text worker role and lease checks, usage holds, incremental parts, corrections, hourly notes and journal invalidation |
 | 008_companion | Edit versions, search, delivery guards, export grants, cleanup receipts and erasure |
+| 009_review_guards | One active schedule, date-window cancellation and restricted AI candidate writes |
 
 ## Implemented ERD
 
@@ -182,3 +183,7 @@ Migration 008 adds a separately versioned conversation title and task edit count
 `companion_index` is a live view for search and export. Membership and deletion filters gate evidence, current AI results provide title fallbacks and dirty dates withhold stale journals. GIN expressions use simple tokenization on title, segment, point, journal and task text. PostgreSQL owns expression indexes outside Prisma. The API always adds the authenticated owner. SQL search is lexical. Unicode fallback and derived titles may scan visible rows. Measure plans before larger deployments.
 
 Detachment clears old machine-only tasks, marks retained tasks invalidated and cancels pending reminders. Corrected text keeps prior transcript versions for review. Deletion and transcript expiry remove those versions, obsolete point rows and generated day data. Dirty dates rebuild from live sources. `removal_log` stores target IDs and pending recording references, without any text. Account cleanup requires all audio purges, then removes the owner and dependent rows in a transaction and retains the unlinked completion receipt. See [operations](runbooks/companion.md).
+
+## Release guards
+
+Migration 009 blocks updates by the text worker to reviewed task rows. It permits only unedited candidate suggestions and cancellations with a source and evidence key. The partial unique schedule index constrains scheduled rows only. Prisma introspection describes the reverse relation as singular. Query the reminders model by owner and task for all history. Check for conflicting schedules before migration. Resolve only with user approval. A change to the end of a deadline window cancels outstanding delivery as well.

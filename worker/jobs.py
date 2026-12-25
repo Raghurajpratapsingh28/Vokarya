@@ -1,6 +1,7 @@
 """Single-consumer loop. All queue transitions use the database clock."""
 
 import json
+import os
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -39,6 +40,15 @@ class PermanentFailure(Exception):
 
     def __init__(self, reason: str | None = None):
         self.reason = reason
+
+
+def pulse() -> None:
+    """Only a working loop or a live lease extends container readiness."""
+    if name := os.environ.get("PENDANT_HEALTH_FILE"):
+        path = Path(name)
+        tmp = path.with_suffix(".next")
+        tmp.write_text(str(monotonic()))
+        tmp.replace(path)
 
 
 class Queue:
@@ -95,6 +105,7 @@ class Queue:
                     if monotonic() >= deadline:
                         if not self.heartbeat(job):
                             return
+                        pulse()
                         deadline = monotonic() + POLICY["heartbeatSeconds"]
                 try:
                     commit = task.result()
@@ -124,6 +135,7 @@ class Queue:
     def run(self, handlers: Mapping[str, Handler], stop: Event) -> None:
         while not stop.is_set():
             self.recover()
+            pulse()
             for kind, handler in handlers.items():
                 if stop.is_set():
                     return

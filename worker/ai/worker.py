@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from ai.journal import rollup
 from ai.provider import Config, OpenAIProvider, Provider, Reply, Unavailable
 from ai.schema import VERSION, Unsupported, packet, validate
-from jobs import Job, Queue, Commit, Handler
+from jobs import Job, Queue, Commit, Handler, pulse
 
 
 def event(name: str) -> None:
@@ -229,6 +229,7 @@ def main() -> None:
             )
         except ValueError:
             event("ai_configuration_error")
+            raise SystemExit(1) from None
     if not os.environ.get("PGHOST"):
         raise ValueError("PGHOST required")
     event("ai_enabled" if provider else "local_journals_only")
@@ -246,6 +247,7 @@ def main() -> None:
                 queue = Queue(control)
                 while not stop.is_set():
                     refreshed = rollup(db)
+                    pulse()
                     if provider:
                         queue.recover()
                         job = claim(control)

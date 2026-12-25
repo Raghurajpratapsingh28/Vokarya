@@ -1,9 +1,25 @@
 name: pendant
+x-runtime: &runtime
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "3"}
+  init: true
+  pids_limit: 128
+  stop_grace_period: 30s
+x-check: &worker-check
+  test: ["CMD", "python", "-c", "from time import monotonic; from pathlib import Path; age=monotonic()-float(Path('/tmp/pendant.pulse').read_text()); exit(0 if 0<=age<55 else 1)"]
+  interval: 20s
+  timeout: 5s
+  retries: 3
+  start_period: 90s
 services:
   db:
-    image: postgres:17.10-bookworm@sha256:9b18b78397054fce88a9552e9d5a3ad5bb7fd258c5b3cc1c5028e46373d6ea8f
+    <<: *runtime
+    cpus: 0.60
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     # Do not include query text, bind values or row details in database errors.
-    command: ["postgres", "-c", "log_statement=none", "-c", "log_min_error_statement=panic",
+    command: ["postgres", "-c", "max_connections=32", "-c", "shared_buffers=128MB", "-c", "work_mem=2MB",
+              "-c", "log_statement=none", "-c", "log_min_error_statement=panic",
               "-c", "log_parameter_max_length_on_error=0", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: pendant
@@ -19,10 +35,17 @@ services:
     mem_limit: 1g
     restart: unless-stopped
   migrate:
+    <<: *runtime
     build:
       context: .
       dockerfile: api/Dockerfile
       target: migration
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.50
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777"]
     environment:
       DATABASE_URL: ${DATABASE_URL:?run make setup}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup}
@@ -37,6 +60,7 @@ services:
     depends_on:
       db: {condition: service_healthy}
   api:
+    <<: *runtime
     build:
       context: .
       dockerfile: api/Dockerfile
@@ -62,6 +86,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    cpus: 0.60
     mem_limit: 384m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -70,11 +95,13 @@ services:
       retries: 6
     restart: unless-stopped
   worker:
+    <<: *runtime
     build:
       context: .
       dockerfile: worker/Dockerfile
       target: production
     environment:
+      PENDANT_HEALTH_FILE: /tmp/pendant.pulse
       PGUSER: pendant_worker
       PGPASSWORD: ${WORKER_DB_PASSWORD:?run make setup}
       PGDATABASE: pendant
@@ -93,7 +120,9 @@ services:
     networks: [private]
     volumes:
       - recordings:/recordings:ro
-      - ./models:/models:ro
+      - ${PENDANT_MODELS:-./models}:/models:ro
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777"]
+    healthcheck: *worker-check
     stop_grace_period: 45s
     read_only: true
     cap_drop: [ALL]
@@ -102,10 +131,12 @@ services:
     cpus: 0.70
     restart: unless-stopped
   ai:
+    <<: *runtime
     build:
       context: .
       dockerfile: worker/ai/Dockerfile
     environment:
+      PENDANT_HEALTH_FILE: /tmp/pendant.pulse
       PGUSER: pendant_ai
       PGPASSWORD: ${AI_DB_PASSWORD:?run make setup}
       PGDATABASE: pendant
@@ -128,6 +159,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     cpus: 0.15
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777"]
+    healthcheck: *worker-check
     stop_grace_period: 45s
     restart: unless-stopped
 networks:

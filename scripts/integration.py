@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 "OPENAI_",
                 "EXTERNAL_AI_",
                 "SMTP",
+                "NOTIFICATION_",
                 "AUTH_",
                 "BETTER_AUTH",
                 "MAIL_",
@@ -35,7 +36,10 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
             )
         )
     }
-    speech = "--smoke-transcription" in sys.argv or "--benchmark" in sys.argv
+    soak = "--soak" in sys.argv
+    if soak:
+        env["PENDANT_SOAK"] = os.getenv("SOAK_SECONDS", "120")
+    speech = soak or "--smoke-transcription" in sys.argv or "--benchmark" in sys.argv
     if speech:
         if not env.get("SAMPLE"):
             raise SystemExit("Supply SAMPLE=/private/path/to/permitted.wav")
@@ -48,6 +52,8 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
             for path in samples
         ):
             raise SystemExit("Expected 1-10 permitted local v1 WAV clips")
+        if soak:
+            samples = samples * 2
         env["PENDANT_SPEECH_SAMPLES"] = json.dumps([str(path) for path in samples])
         env["RECORDINGS_DIR"] = str(base / "clips")
         env["WHISPER_MODEL_DIR"] = str(
@@ -125,6 +131,8 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
             )
         if "--write" not in sys.argv:
             env["DATABASE_URL"] = runtime_url
+            if soak:
+                sql("ALTER ROLE pendant_worker LOGIN")
             tests = subprocess.run(
                 [
                     "node",
@@ -157,6 +165,8 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 raise RuntimeError("Sensitive output in integration tests")
             print(output)
             tests.check_returncode()
+            if soak:
+                sys.exit(0)
             if speech:
                 sql("ALTER ROLE pendant_worker LOGIN")
                 run(

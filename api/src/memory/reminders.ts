@@ -1,3 +1,6 @@
+import { BlockList, isIPv4 } from 'node:net';
+import { lookup } from 'node:dns/promises';
+import { request } from 'node:https';
 import type { PrismaClient, reminders } from '@prisma/client';
 import type { ReminderQuery, Schedule } from '../../../contracts/schema.ts';
 import type { Principal } from '../auth/identity.ts';
@@ -112,6 +115,29 @@ export function reminderStore(db: PrismaClient) {
 export interface NotificationAdapter {
   send(notice: { id: string; recipient: string; message: string }): Promise<void>;
 }
+// Resolve once, validate and connect to that address. Never re-resolve at
+// request time. Conservative IPv4-only relay policy for the first deployment.
+const denied = new BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.88.99.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
+  ['224.0.0.0', 3],
+] as const)
+  denied.addSubnet(network, prefix);
+export function relayAddressAllowed(address: string) {
+  return isIPv4(address) && !denied.check(address);
+}
 export function notificationAdapter(env: NodeJS.ProcessEnv): NotificationAdapter | undefined {
   if (!env.NOTIFICATION_RELAY_ENABLED || env.NOTIFICATION_RELAY_ENABLED === 'false') return;
   const key = env.NOTIFICATION_RELAY_KEY;
@@ -121,6 +147,11 @@ export function notificationAdapter(env: NodeJS.ProcessEnv): NotificationAdapter
     !key ||
     !/^[A-Za-z0-9_-]{32,256}$/.test(key) ||
     url.protocol !== 'https:' ||
+    url.port ||
+    isIPv4(url.hostname) ||
+    !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(url.hostname) ||
+    url.hostname.endsWith('.localhost') ||
+    url.hostname.endsWith('.local') ||
     url.username ||
     url.password ||
     url.search ||
@@ -129,19 +160,42 @@ export function notificationAdapter(env: NodeJS.ProcessEnv): NotificationAdapter
     throw Error('Invalid notification relay');
   return {
     async send(notice) {
-      const response = await fetch(url, {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(1500),
-        headers: {
-          authorization: `Bearer ${key}`,
-          'content-type': 'application/json',
-          'Idempotency-Key': notice.id,
-        },
-        body: JSON.stringify(notice),
+      const signal = AbortSignal.timeout(1500);
+      const destination = await Promise.race([
+        lookup(url.hostname, { family: 4 }),
+        new Promise<never>((_, reject) =>
+          signal.addEventListener('abort', () => reject(Error('Relay timeout')), { once: true }),
+        ),
+      ]);
+      if (!relayAddressAllowed(destination.address)) throw Error('Invalid relay address');
+      await new Promise<void>((resolve, reject) => {
+        const req = request(
+          {
+            hostname: destination.address,
+            servername: url.hostname,
+            port: 443,
+            method: 'POST',
+            agent: false,
+            path: url.pathname,
+            signal,
+            minVersion: 'TLSv1.2',
+            headers: {
+              host: url.hostname,
+              authorization: 'Bearer ' + key,
+              'content-type': 'application/json',
+              'Idempotency-Key': notice.id,
+            },
+          },
+          (response) => {
+            const code = response.statusCode ?? 0;
+            response.destroy();
+            if (code >= 200 && code < 300) resolve();
+            else reject(Error('Relay failed'));
+          },
+        );
+        req.once('error', reject);
+        req.end(JSON.stringify(notice));
       });
-      await response.body?.cancel();
-      if (!response.ok) throw Error('Relay failed');
     },
   };
 }

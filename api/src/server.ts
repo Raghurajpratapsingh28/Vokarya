@@ -43,6 +43,8 @@ async function main() {
     },
     { db, identity, config, storage },
   );
+  app.server.headersTimeout = 10000;
+  app.server.maxConnections = 128;
   app.addHook('onClose', async () => db.$disconnect());
   maintenance(app, db, storage, notificationAdapter(env));
   let closing = false;

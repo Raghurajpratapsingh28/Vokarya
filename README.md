@@ -25,7 +25,7 @@ See the [speech worker runbook](docs/runbooks/worker.md) for CPU configuration, 
 
 See [AI processing](docs/AI.md) and [the AI runbook](docs/runbooks/ai.md) for the disabled-by-default adapter, cost limits, synthetic evaluation and live opt-in. The default development stack works without an OpenAI key.
 
-See the [recording protocol](docs/API.md#recordings) for client retries. `make smoke-recording` exercises the complete upload through queue insertion with temporary storage and PostgreSQL. Setup generates Prisma Client and local credentials. Startup applies SQL migrations. The development API binds to localhost port 3000. Without SMTP, delivery returns 503. `make integration` exercises the real auth and pairing flows with an in-process mailbox, ephemeral hardware keys and a disposable database. `make deploy` is only a configuration preflight.
+See the [recording protocol](docs/API.md#recordings) for client retries. `make smoke-recording` exercises the complete upload through queue insertion with temporary storage and PostgreSQL. Setup generates Prisma Client and local credentials. Startup applies SQL migrations. The development API binds to localhost port 3000. Without SMTP, delivery returns 503. `make integration` exercises the real auth and pairing flows with an in-process mailbox, ephemeral hardware keys and a disposable database. Use [the release checklist](docs/RELEASE.md) before any server work. `make preflight` validates host prerequisites. Deployment requires a reviewed revision and explicit confirmation.
 
 ## Connect your PostgreSQL database
 

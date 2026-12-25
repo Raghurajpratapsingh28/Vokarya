@@ -7,6 +7,17 @@ from pathlib import Path
 FILES = """
 AGENTS.md
 README.md
+api/integration/soak.ts
+db/migrations/009_review_guards.sql
+scripts/release.py
+scripts/security.py
+scripts/drill.py
+scripts/metrics.py
+scripts/test_release.py
+scripts/observe.sh
+docs/ENVIRONMENT.md
+docs/RELEASE.md
+docs/adr/010-release.md
 api/src/app.ts
 api/src/config.ts
 api/src/server.ts

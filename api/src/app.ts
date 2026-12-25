@@ -48,6 +48,8 @@ export function createApp(probe: () => Promise<void>, services?: Services) {
     genReqId: () => randomUUID(),
     trustProxy: config?.trustProxy ? (_address: string, hop: number) => hop === 0 : false,
     requestTimeout: 15000,
+    keepAliveTimeout: 10000,
+    maxRequestsPerSocket: 500,
     connectionTimeout: 20000,
     bodyLimit: 16384,
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false, useDefaults: false } },
@@ -82,7 +84,7 @@ export function createApp(probe: () => Promise<void>, services?: Services) {
   app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
-      info: { title: 'AI Pendant API', version: '1.0.0' },
+      info: { title: 'AI Pendant API', version: '1.1.0' },
       components: {
         securitySchemes: {
           bearerAuth: {

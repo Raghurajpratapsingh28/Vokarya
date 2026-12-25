@@ -2,7 +2,7 @@
 
 ## Prepare and verify
 
-Use the pinned Python 3.13.9 environment in [development](../DEVELOPMENT.md). Keep the private recording volume separate from the public model cache. Stage public weights on a connected preparation host with curl over HTTPS. Run from the repository root.
+Use the pinned Python 3.13.18 environment in [development](../DEVELOPMENT.md). Keep the private recording volume separate from the public model cache. Stage public weights on a connected preparation host with curl over HTTPS. Run from the repository root.
 
 ```sh
 make weights MODEL=tiny

@@ -90,3 +90,37 @@ Run `make contracts`, `make check`, `make integration`, `make smoke-recording` a
 1. Run the licensed [speech benchmark smoke](#speech-benchmark) with private sample paths and both caches. This path disables external extraction.
 2. With explicit authorization, approved synthetic data, credentials and a separate spending cap, use the [live evaluation procedure](runbooks/ai.md#opt-in-live-synthetic-evaluation). Keep private transcripts outside that evaluation.
 3. For an authorized combined smoke use an isolated operator-controlled stack with a verified mail relay, provisioned test binding, permitted nonpersonal speech and approved data handling. Start with no backlog. Follow [text worker enablement](runbooks/ai.md#enabling-real-workloads). Enable the synthetic account's recording acknowledgment and AI opt-in and use the [HTTP workflow](API.md#companion-workflows). Verify timestamps, exact evidence and owner, choose a task explicitly, inspect its inbox notification with the relay disabled, download the selected day, delete the conversation and poll the receipt. Verify the private files and evidence disappear. Disable outbound processing again. No combined live result has been measured.
+
+## Release drills
+
+Run in a clean review checkout with the [verification tools](DEVELOPMENT.md#release-verification) on PATH. Use a disposable database, authenticated synthetic users and an isolated Docker project. Never bind a test namespace to the real service, an existing database URL or a personal recording directory. Keep the mail and AI switches off. Use the archived [matrix](P0.md) to review client dependencies.
+
+```bash
+make contracts check integration smoke-recording eval-ai scan
+make drill
+export HF_HUB_OFFLINE=1 OPENBLAS_NUM_THREADS=1
+read -r -p 'Private directory with permitted v1 WAV files > ' SAMPLE
+export SAMPLE
+make soak MODEL=tiny SOAK_SECONDS=120
+make benchmark
+read -r -p 'One permitted spoken clip > ' CLIP
+make smoke-transcription SAMPLE="$CLIP"
+```
+
+The release tests inject failures at build, backup, migration and HTTPS promotion. The Docker drill needs a Linux ARM64 Docker engine, staged Tiny, local GnuPG and Compose. It creates its own project, one loopback TLS mapping, temporary CA and GPG identity and synthetic settings. It verifies the actual model load, FFmpeg μ-law decoder via PyAV, non-root services, repeated migration, two seeded accounts, encrypted dump into a separate database, SQL checks, transactional migration failure, missing build input, forced speech exit, restarts, a failed API replacement, image-based recovery and HTTPS. It does not fetch a deployment commit. On exit it brings down the test project, preserving named volumes. Allow room for each run and review their lifecycle. Do not prune a host to run the drill.
+
+The soak uploads one to ten approved clips twice through the test harness, runs real speech and rotates authenticated reads across six endpoints over loopback for at least the requested duration. The default is 120 seconds, with a 60–3600 second range. Reads are spaced by about 1.15 seconds. This models light single-client use with a burst of queued work. Extend it with distinct permitted hours and real delayed batches during staging. The PostgreSQL socket, recordings and database are disposable. Only numerical summaries belong in reports. Never place inputs or transcript sidecars under a tracked path.
+
+### Local release measurements on 25 December 2026
+
+Native macOS ARM64, local PostgreSQL 14.17, Python 3.13.9, CTranslate2 4.9.5, Faster Whisper 1.2.1, one CPU thread, INT8, VAD off, verified offline models. Used the [seven permitted speech samples](#local-fixture-provenance). The concatenated sample is synthetic switching between readings. There were 306 reference words across the seven files.
+
+| Work | Recorded seconds | Processing seconds | RTF | Process CPU | Peak worker RSS | Queue | Ready | WER |
+|---|---:|---:|---:|---:|---:|---|---:|---:|
+| Tiny during API soak | 244.30 | 20.111 | 0.0823 | 82.4% | 308.1 MiB | 14 → 0 | 8/14 | 72.55% |
+| Tiny alone | 122.15 | 7.995 | 0.0655 | 94.0% | 354.3 MiB | 7 → 0 | 4/7 | 72.55% |
+| Base alone | 122.15 | 19.572 | 0.1602 | 77.2% | 408.1 MiB | 7 → 0 | 3/7 | 71.57% |
+
+Over 121 seconds, 105 authorized reads produced zero errors, p95 186 ms and maximum 290 ms. The sampled process tree including test Node, speech and PostgreSQL peaked at a summed RSS of 431 MiB and CPU of 102% of one logical core. Summed RSS can double count shared pages. Process sampling can miss spikes. The API used up to 1 of 3 connections. Database size grew 286,720 bytes. Declared stored audio totaled 7,818,216 bytes. Backlog peaked at 14. The second minute mostly measures post-drain activity. A separate single-clip authenticated Tiny smoke committed timed speech.
+
+The host, sample, language balance and concurrency differ from the intended VM. The accuracy observations block a multilingual release claim. Review false silence, low-quality outcomes and Hindi and mixed speech against human references. Test at least 30 representative permitted clips including real microphone noise and natural switching. Measure end-to-end latency, full-stack RSS, CPU throttling, peak connections, free bytes and inodes, retention, provider outages and queue growth through a full recording day. Check RTF below 1 for hourly drain and below 2 with margin for a 12-hour day. Repeat backup recovery, restart, disk pressure and rollout while loaded before claiming an SLA.
