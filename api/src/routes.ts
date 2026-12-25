@@ -1,14 +1,15 @@
-import type { FastifyInstance } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { PrismaClient } from '@prisma/client';
-import type { Identity, Principal } from './auth/identity.ts';
-import { accountStore } from './account/repository.ts';
-import { deviceStore } from './devices/repository.ts';
+import type { FastifyInstance } from 'fastify';
 import * as s from '../../contracts/schema.ts';
+import { accountStore } from './account/repository.ts';
+import type { Identity, Principal } from './auth/identity.ts';
+import { deviceStore } from './devices/repository.ts';
+import { failure } from './errors.ts';
+import { notesRoutes } from './notes/routes.ts';
 import { recordingRoutes } from './recordings/routes.ts';
 import type { Limits } from './recordings/service.ts';
-import { privateVolume, type ClipStorage } from './recordings/volume.ts';
-import { failure } from './errors.ts';
+import { type ClipStorage, privateVolume } from './recordings/volume.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -87,6 +88,7 @@ export function registerRoutes(
         throw failure(400, 'invalid_request');
     });
     recordingRoutes(protectedApp, db, storage, limits);
+    notesRoutes(protectedApp, db);
     api.post(
       '/v1/auth/refresh',
       {

@@ -1,6 +1,32 @@
-# AI Pendant backend · Phase 4
+# AI Pendant backend · Phase 5
 
-## Local CPU speech and conversation evidence · 25 December 2026
+## Text extraction and daily journals · 25 December 2026
+
+The independent text worker now consumes eligible conversation revisions and maintains hourly notes, daily journals and evidence-backed task suggestions. **External processing remains off.** No provider credential or authorization for paid evaluation was available. The local stack runs with journal processing only. See [AI contract and costs](AI.md), [operator and evaluation runbook](runbooks/ai.md) and [client API](API.md#transcripts-notes-journals-and-usage).
+
+### Implementation
+
+- Added `worker/ai/{__init__,worker,provider,schema,journal}.py`, pinned requirements and a dedicated ARM64-compatible Dockerfile. The Responses adapter uses the official SDK and configurable `gpt-6-luna`. It sends bounded text, temporary labels, times and timezones after checking opt-in, lease, revision and budget. Validated excerpts are linked to immutable source versions. No recording volume, transcript history, reminder tools or automatic confirmations are available to the provider.
+- Added `db/migrations/007_notes.sql`. Regenerated `prisma/schema.prisma`. The restricted text login uses the PostgreSQL queue. Versioned checkpoints, per-call usage and reservations, local-date invalidation, hourly notes and midnight recomputation survive restarts. Corrections create a new transcript version. Edited journals and user-controlled tasks survive regeneration.
+- Added `api/src/notes/{routes,repository}.ts` and registered them in `api/src/routes.ts`. Updated `contracts/schema.ts`, `client.d.ts` and `openapi.json`. Six authenticated additions bring the API to 36 operations. Added the strict Responses format in `contracts/extraction.json`.
+- Updated `compose.yaml`, `.dockerignore`, `.env.example`, `Makefile`, `db/migrate.sh`, `scripts/{setup.mjs,migrate.ts,compose-check.sh,integration.py,graph_stage.py}` and `worker/requirements-dev.txt`. Setup added an independent random text database password to the ignored local environment file. The bundled development database applied 007.
+- Extended `api/integration/security.test.ts`. Added `worker/tests/{test_ai,ai_postgres,ai_cases,evaluate}.py`. Updated README, the PRD reference, API, architecture, database, deployment, development, security, testing, ADR 006, startup, worker, health and failure guides. Added `docs/AI.md` and `docs/runbooks/ai.md`. The canonical PRD is unchanged.
+
+### Verification
+
+- `make models` and `make contracts` passed. Reviewed 27 Prisma models. `make check` passed formatting, lint, shell syntax, typechecks, 7/7 Node and 15/15 Python unit tests, builds, both Compose configurations, Prisma validation and contract drift. The real SDK ran against a mock HTTP transport, including strict request shape, usage, throttling and redirect rejection.
+- `make integration` passed 20/20 Node tests on disposable PostgreSQL 14.17, including owner isolation, partial results and stale evidence after correction. Clean and repeat migration, constraints, seeds, populated legacy upgrade, checksum and Prisma drift checks passed. Queue, speech and AI SQL tests passed with real restricted database connections and synthetic inference. Covered duplicate delivery, late clips across midnight, cancellation evidence, manual edits, retry and cost holds, malformed and unsupported output, consent withdrawal, lease loss, deletion and version races. `make smoke-recording` passed 9/9.
+- `make eval-ai` replayed 60 synthetic labels. The scorer counted 24 explicit commitments, zero false positives or misses, 60 matching decision-presence labels and zero unsupported batches. A separate negative test rejected all 60 deliberately unsupported replies. **These are offline harness results. Live precision, recall and unsupported-evidence rates are unmeasured.**
+- `make start`, `make smoke` and `make status` passed. Docker Desktop showed the API and PostgreSQL 17.10 healthy, migration exit zero and both workers running. Liveness and readiness returned 200. The Linux ARM64 text container loaded SDK 3.76.1 and reported `local_journals_only`. Verified absence of the recording mount and denial of recording path reads and reminder inserts for the text login. The local development stack remains running.
+- Refreshed `graphify-out/GRAPH_REPORT.md`, `graph.json` and offline `graph.html` from 41 supported code files and 28 documents. Verified 471 nodes, 1,156 edges, 13 communities, separate worker entry points, relative paths, credential exclusions, edge endpoints, viewer JavaScript syntax and queries for readiness, extraction and OpenAIProvider. Browser interaction was untested. Agent token counts were unavailable. Local documentation links, strict schema shape, the six OpenAPI security declarations, `pip check` and `git diff --check` passed.
+
+### Remaining work and next gate
+
+Keep external processing disabled pending approval for the [guarded synthetic evaluation](runbooks/ai.md#opt-in-live-synthetic-evaluation), model access, pricing and privacy review. Verify the PRD target of at least 90% explicit-task precision, report recall and review every unsupported result. Extractive summaries and lexical checks limit paraphrasing. Intent, ambiguous actors and matching across sessions still need review. A crash after dispatch can incur duplicate billing. The spending estimate cannot enforce a provider invoice cap. A consent change cannot recall an in-flight request.
+
+Next implement authenticated candidate review, edits, confirmation and explicit reminder approval with source revision checks. No messages, calendar bookings or reminders were sent. Hindi and code-switching speech quality, Oracle load testing, network enforcement, encrypted restore, complete erasure, live provider behavior and remote CI remain unverified. No deployment was performed.
+
+## Local CPU speech and conversation evidence (historical) · 25 December 2026
 
 The independent worker now processes authenticated uploads into durable, timestamped transcripts. Both real models ran locally. English smoke passed. **Hindi and alternating-language quality is inadequate for unattended use.** The provider integration remains disabled. See [worker operations](runbooks/worker.md), [database evidence](DATABASE.md#transcript-evidence-and-grouping) and [measurements](TESTING.md#speech-benchmark).
 

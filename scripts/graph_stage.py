@@ -17,6 +17,8 @@ api/src/db/url.ts
 scripts/migrate.ts
 api/src/db/owner.ts
 api/src/routes.ts
+api/src/notes/repository.ts
+api/src/notes/routes.ts
 api/src/errors.ts
 api/src/account/repository.ts
 api/src/devices/repository.ts
@@ -28,6 +30,12 @@ api/integration/recordings.ts
 contracts/jobs.json
 db/migrations/005_ingestion.sql
 db/migrations/006_transcription.sql
+db/migrations/007_notes.sql
+contracts/extraction.json
+worker/ai/schema.py
+worker/ai/provider.py
+worker/ai/worker.py
+worker/ai/journal.py
 worker/jobs.py
 worker/audio.py
 worker/speech.py
@@ -59,6 +67,7 @@ scripts/dev.sh
 scripts/setup.mjs
 scripts/smoke.mjs
 scripts/graph_stage.py
+docs/AI.md
 docs/PRD.md
 docs/ARCHITECTURE.md
 docs/API.md
@@ -78,6 +87,7 @@ docs/adr/007-prisma.md
 docs/adr/008-device-proof.md
 docs/runbooks/startup.md
 docs/runbooks/worker.md
+docs/runbooks/ai.md
 docs/runbooks/health.md
 docs/runbooks/backup-restore.md
 docs/runbooks/failures.md

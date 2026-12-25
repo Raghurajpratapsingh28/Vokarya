@@ -3,7 +3,7 @@ RUFF ?= $(if $(wildcard .venv/bin/ruff),$(CURDIR)/.venv/bin/ruff,ruff)
 PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
 help:
-	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | smoke-recording | weights MODEL=tiny | smoke-transcription SAMPLE=... | benchmark SAMPLE=... | status | stop | backup | restore FILE=... | deploy (preflight only)'
+	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | smoke-recording | weights MODEL=tiny | smoke-transcription SAMPLE=... | benchmark SAMPLE=... | eval-ai | status | stop | backup | restore FILE=... | deploy (preflight only)'
 setup:
 	node scripts/setup.mjs
 	npm ci --ignore-scripts --no-fund --no-audit
@@ -60,3 +60,10 @@ smoke-transcription:
 benchmark:
 	WHISPER_MODEL=tiny $(PYTHON) scripts/integration.py --benchmark
 	WHISPER_MODEL=base $(PYTHON) scripts/integration.py --benchmark
+
+.PHONY: eval-ai eval-ai-live
+eval-ai:
+	cd worker && AI_LIVE_EVAL=off $(PYTHON) -m tests.evaluate
+eval-ai-live:
+	@test "$$AI_LIVE_EVAL" = authorize-synthetic-60 && test "$$EXTERNAL_AI_ENABLED" = true && test -n "$$OPENAI_API_KEY" && test -n "$$AI_MONTHLY_BUDGET_INR" || { echo "Explicit synthetic evaluation opt-in, cap and credentials required"; exit 1; }
+	cd worker && $(PYTHON) -m tests.evaluate

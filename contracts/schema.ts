@@ -1,5 +1,5 @@
+import { type Static, Type as T, type TProperties, type TSchema } from '@sinclair/typebox';
 import jobContract from './jobs.json' with { type: 'json' };
-import { Type as T, type Static, type TProperties, type TSchema } from '@sinclair/typebox';
 
 export const object = <P extends TProperties>(fields: P) =>
   T.Object(fields, { additionalProperties: false });
@@ -129,3 +129,103 @@ export const clip = object({
   revision: T.Integer(),
 });
 export const chunkProgress = object({ id, uploadedBytes: bytes });
+
+export const transcript = object({
+  id,
+  version: T.Integer(),
+  conversationId: id,
+  recordingId: id,
+  language: T.String(),
+  quality: T.String(),
+  model: T.String(),
+  segments: T.Array(
+    object({
+      id,
+      ordinal: T.Integer(),
+      text: T.String(),
+      startMs: T.Integer(),
+      endMs: T.Integer(),
+      captureStartAt: time,
+      captureEndAt: time,
+      revision: T.Integer(),
+    }),
+  ),
+});
+export const correction = object({
+  version: T.Integer({ minimum: 1, maximum: 2147483646 }),
+  text: T.String({ minLength: 1, maxLength: 3000, pattern: '^[^\\x00]*\\S[^\\x00]*$' }),
+});
+export const fact = object({
+  category: T.String(),
+  text: T.String(),
+  quote: T.String(),
+  segmentId: id,
+  revision: T.Integer(),
+  transcriptId: id,
+  version: T.Integer(),
+  capture: time,
+  timezone: T.String(),
+  day: T.String(),
+  hour: T.Integer(),
+  conversationId: id,
+  conversationVersion: T.Integer(),
+  partId: id,
+  extractionId: nullable(id),
+  kind: T.Optional(T.String()),
+  owner: T.Optional(T.String()),
+  priority: T.Optional(T.String()),
+  timing: T.Optional(nullable(T.String())),
+  date: T.Optional(nullable(T.String())),
+  through: T.Optional(nullable(T.String())),
+  time: T.Optional(nullable(T.String())),
+  instant: T.Optional(nullable(time)),
+  uncertainty: T.Optional(nullable(T.String())),
+});
+export type Fact = Static<typeof fact>;
+export const notes = object({
+  id,
+  version: T.Integer(),
+  title: T.String(),
+  state: T.String(),
+  items: T.Array(fact),
+  nextCursor: nullable(id),
+});
+export const byDay = object({ day: T.String({ format: 'date' }) });
+export const journal = object({
+  day: T.String(),
+  timezone: T.String(),
+  state: T.String(),
+  version: T.Integer(),
+  closed: T.Boolean(),
+  summary: T.String(),
+  hours: T.Array(
+    object({ hour: T.Integer(), timezone: T.String(), version: T.Integer(), items: T.Array(fact) }),
+  ),
+  edited: T.Boolean(),
+  userContent: nullable(T.Record(T.String(), T.Unknown())),
+});
+export type Journal = Static<typeof journal>;
+export const candidate = object({
+  id,
+  title: T.String(),
+  owner: T.String(),
+  status: T.String(),
+  kind: nullable(T.String()),
+  originalTiming: nullable(T.String()),
+  timezone: nullable(T.String()),
+  priority: T.String(),
+  sourceSegmentId: nullable(id),
+  evidence: nullable(fact),
+  dueLocalDate: nullable(T.String()),
+  dueThrough: nullable(T.String()),
+  dueAt: nullable(time),
+  uncertainty: nullable(T.String()),
+});
+export const usage = object({
+  month: T.String(),
+  inputTokens: T.Integer(),
+  outputTokens: T.Integer(),
+  chargedMicros: T.Integer(),
+  heldMicros: T.Integer(),
+  paused: T.Boolean(),
+});

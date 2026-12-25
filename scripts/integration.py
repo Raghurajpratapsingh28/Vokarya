@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 "POSTGRES_",
                 "PG",
                 "WORKER_DB_",
+                "AI_",
+                "OPENAI_",
+                "EXTERNAL_AI_",
                 "SMTP",
                 "AUTH_",
                 "BETTER_AUTH",
@@ -168,6 +171,7 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 sys.exit(0)
             run(sys.executable, "-m", "tests.queue_postgres", cwd="worker")
             run(sys.executable, "-m", "tests.speech_postgres", cwd="worker")
+            run(sys.executable, "-m", "tests.ai_postgres", cwd="worker")
         env["PGDATABASE"] = "upgrade"
         run("createdb", "upgrade")
         env["DATABASE_URL"] = connection("postgres", "upgrade")

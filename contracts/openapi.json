@@ -2283,6 +2283,1094 @@
         }
       }
     },
+    "/v1/recordings/{id}/transcript": {
+      "get": {
+        "operationId": "readTranscript",
+        "parameters": [
+          {
+            "schema": { "format": "uuid", "type": "string" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "version",
+                    "conversationId",
+                    "recordingId",
+                    "language",
+                    "quality",
+                    "model",
+                    "segments"
+                  ],
+                  "properties": {
+                    "id": { "format": "uuid", "type": "string" },
+                    "version": { "type": "integer" },
+                    "conversationId": { "format": "uuid", "type": "string" },
+                    "recordingId": { "format": "uuid", "type": "string" },
+                    "language": { "type": "string" },
+                    "quality": { "type": "string" },
+                    "model": { "type": "string" },
+                    "segments": {
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "ordinal",
+                          "text",
+                          "startMs",
+                          "endMs",
+                          "captureStartAt",
+                          "captureEndAt",
+                          "revision"
+                        ],
+                        "properties": {
+                          "id": { "format": "uuid", "type": "string" },
+                          "ordinal": { "type": "integer" },
+                          "text": { "type": "string" },
+                          "startMs": { "type": "integer" },
+                          "endMs": { "type": "integer" },
+                          "captureStartAt": { "format": "date-time", "type": "string" },
+                          "captureEndAt": { "format": "date-time", "type": "string" },
+                          "revision": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transcript-segments/{id}": {
+      "patch": {
+        "operationId": "correctSegment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": ["version", "text"],
+                "properties": {
+                  "version": { "minimum": 1, "maximum": 2147483646, "type": "integer" },
+                  "text": {
+                    "minLength": 1,
+                    "maxLength": 3000,
+                    "pattern": "^[^\\x00]*\\S[^\\x00]*$",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": { "format": "uuid", "type": "string" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["id"],
+                  "properties": { "id": { "format": "uuid", "type": "string" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversations/{id}/notes": {
+      "get": {
+        "operationId": "conversationNotes",
+        "parameters": [
+          {
+            "schema": { "format": "uuid", "type": "string" },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": { "pattern": "^([1-9]|[1-4][0-9]|50)$", "type": "string" },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": { "format": "uuid", "type": "string" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["id", "version", "title", "state", "items", "nextCursor"],
+                  "properties": {
+                    "id": { "format": "uuid", "type": "string" },
+                    "version": { "type": "integer" },
+                    "title": { "type": "string" },
+                    "state": { "type": "string" },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "category",
+                          "text",
+                          "quote",
+                          "segmentId",
+                          "revision",
+                          "transcriptId",
+                          "version",
+                          "capture",
+                          "timezone",
+                          "day",
+                          "hour",
+                          "conversationId",
+                          "conversationVersion",
+                          "partId",
+                          "extractionId"
+                        ],
+                        "properties": {
+                          "category": { "type": "string" },
+                          "text": { "type": "string" },
+                          "quote": { "type": "string" },
+                          "segmentId": { "format": "uuid", "type": "string" },
+                          "revision": { "type": "integer" },
+                          "transcriptId": { "format": "uuid", "type": "string" },
+                          "version": { "type": "integer" },
+                          "capture": { "format": "date-time", "type": "string" },
+                          "timezone": { "type": "string" },
+                          "day": { "type": "string" },
+                          "hour": { "type": "integer" },
+                          "conversationId": { "format": "uuid", "type": "string" },
+                          "conversationVersion": { "type": "integer" },
+                          "partId": { "format": "uuid", "type": "string" },
+                          "extractionId": {
+                            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }]
+                          },
+                          "kind": { "type": "string" },
+                          "owner": { "type": "string" },
+                          "priority": { "type": "string" },
+                          "timing": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "date": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "through": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "time": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "instant": {
+                            "anyOf": [
+                              { "format": "date-time", "type": "string" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "uncertainty": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/journals/{day}": {
+      "get": {
+        "operationId": "dailyJournal",
+        "parameters": [
+          {
+            "schema": { "format": "date", "type": "string" },
+            "in": "path",
+            "name": "day",
+            "required": true
+          }
+        ],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "day",
+                    "timezone",
+                    "state",
+                    "version",
+                    "closed",
+                    "summary",
+                    "hours",
+                    "edited",
+                    "userContent"
+                  ],
+                  "properties": {
+                    "day": { "type": "string" },
+                    "timezone": { "type": "string" },
+                    "state": { "type": "string" },
+                    "version": { "type": "integer" },
+                    "closed": { "type": "boolean" },
+                    "summary": { "type": "string" },
+                    "hours": {
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": ["hour", "timezone", "version", "items"],
+                        "properties": {
+                          "hour": { "type": "integer" },
+                          "timezone": { "type": "string" },
+                          "version": { "type": "integer" },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "category",
+                                "text",
+                                "quote",
+                                "segmentId",
+                                "revision",
+                                "transcriptId",
+                                "version",
+                                "capture",
+                                "timezone",
+                                "day",
+                                "hour",
+                                "conversationId",
+                                "conversationVersion",
+                                "partId",
+                                "extractionId"
+                              ],
+                              "properties": {
+                                "category": { "type": "string" },
+                                "text": { "type": "string" },
+                                "quote": { "type": "string" },
+                                "segmentId": { "format": "uuid", "type": "string" },
+                                "revision": { "type": "integer" },
+                                "transcriptId": { "format": "uuid", "type": "string" },
+                                "version": { "type": "integer" },
+                                "capture": { "format": "date-time", "type": "string" },
+                                "timezone": { "type": "string" },
+                                "day": { "type": "string" },
+                                "hour": { "type": "integer" },
+                                "conversationId": { "format": "uuid", "type": "string" },
+                                "conversationVersion": { "type": "integer" },
+                                "partId": { "format": "uuid", "type": "string" },
+                                "extractionId": {
+                                  "anyOf": [
+                                    { "format": "uuid", "type": "string" },
+                                    { "type": "null" }
+                                  ]
+                                },
+                                "kind": { "type": "string" },
+                                "owner": { "type": "string" },
+                                "priority": { "type": "string" },
+                                "timing": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                "date": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                "through": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                "time": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                "instant": {
+                                  "anyOf": [
+                                    { "format": "date-time", "type": "string" },
+                                    { "type": "null" }
+                                  ]
+                                },
+                                "uncertainty": {
+                                  "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "edited": { "type": "boolean" },
+                    "userContent": {
+                      "anyOf": [
+                        { "type": "object", "additionalProperties": {} },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "parameters": [
+          {
+            "schema": { "format": "uuid", "type": "string" },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": { "pattern": "^([1-9]|[1-4][0-9]|50)$", "type": "string" },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["items", "nextCursor"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "owner",
+                          "status",
+                          "kind",
+                          "originalTiming",
+                          "timezone",
+                          "priority",
+                          "sourceSegmentId",
+                          "evidence",
+                          "dueLocalDate",
+                          "dueThrough",
+                          "dueAt",
+                          "uncertainty"
+                        ],
+                        "properties": {
+                          "id": { "format": "uuid", "type": "string" },
+                          "title": { "type": "string" },
+                          "owner": { "type": "string" },
+                          "status": { "type": "string" },
+                          "kind": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "originalTiming": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "timezone": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "priority": { "type": "string" },
+                          "sourceSegmentId": {
+                            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }]
+                          },
+                          "evidence": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "category",
+                                  "text",
+                                  "quote",
+                                  "segmentId",
+                                  "revision",
+                                  "transcriptId",
+                                  "version",
+                                  "capture",
+                                  "timezone",
+                                  "day",
+                                  "hour",
+                                  "conversationId",
+                                  "conversationVersion",
+                                  "partId",
+                                  "extractionId"
+                                ],
+                                "properties": {
+                                  "category": { "type": "string" },
+                                  "text": { "type": "string" },
+                                  "quote": { "type": "string" },
+                                  "segmentId": { "format": "uuid", "type": "string" },
+                                  "revision": { "type": "integer" },
+                                  "transcriptId": { "format": "uuid", "type": "string" },
+                                  "version": { "type": "integer" },
+                                  "capture": { "format": "date-time", "type": "string" },
+                                  "timezone": { "type": "string" },
+                                  "day": { "type": "string" },
+                                  "hour": { "type": "integer" },
+                                  "conversationId": { "format": "uuid", "type": "string" },
+                                  "conversationVersion": { "type": "integer" },
+                                  "partId": { "format": "uuid", "type": "string" },
+                                  "extractionId": {
+                                    "anyOf": [
+                                      { "format": "uuid", "type": "string" },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "kind": { "type": "string" },
+                                  "owner": { "type": "string" },
+                                  "priority": { "type": "string" },
+                                  "timing": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "date": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "through": {
+                                    "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                  },
+                                  "time": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "instant": {
+                                    "anyOf": [
+                                      { "format": "date-time", "type": "string" },
+                                      { "type": "null" }
+                                    ]
+                                  },
+                                  "uncertainty": {
+                                    "anyOf": [{ "type": "string" }, { "type": "null" }]
+                                  }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "dueLocalDate": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "dueThrough": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "dueAt": {
+                            "anyOf": [
+                              { "format": "date-time", "type": "string" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "uncertainty": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/usage": {
+      "get": {
+        "operationId": "aiUsage",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "month",
+                    "inputTokens",
+                    "outputTokens",
+                    "chargedMicros",
+                    "heldMicros",
+                    "paused"
+                  ],
+                  "properties": {
+                    "month": { "type": "string" },
+                    "inputTokens": { "type": "integer" },
+                    "outputTokens": { "type": "integer" },
+                    "chargedMicros": { "type": "integer" },
+                    "heldMicros": { "type": "integer" },
+                    "paused": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/refresh": {
       "post": {
         "operationId": "refreshSession",

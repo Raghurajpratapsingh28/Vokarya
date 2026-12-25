@@ -8,7 +8,7 @@
 | Worker restarts | Inspect exit code, CPU settings and OOM events. Check database connectivity and the worker login. | Stable process with `queue_ready` |
 | Suspected secret leak | Disable affected access, revoke and rotate credentials, review redacted evidence. | Recheck authorization and logs |
 
-Review the pending count and the oldest job age. After four automatic attempts a failed transcription allows one owner-initiated retry cycle. Future AI outages must leave transcripts readable. Never replay a cancelled job or submit private input to a different provider as a workaround.
+Review the pending count and the oldest job age. After four automatic attempts a failed transcription allows one owner-initiated retry cycle. For provider outages keep transcripts available and follow the [text worker runbook](ai.md). Never replay a cancelled job or submit private input to a different provider as a workaround.
 
 ## Recover an interrupted upload
 

@@ -1,15 +1,15 @@
-import { exerciseRecordings } from './recordings.ts';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { test, after, before } from 'node:test';
+import { after, before, test } from 'node:test';
+import { promisify } from 'node:util';
 import type { HTTPMethods } from 'fastify';
 import { createApp } from '../src/app.ts';
-import { securityConfig, loadConfig } from '../src/config.ts';
-import { createTestMailbox } from '../src/auth/test-mail.ts';
 import { createIdentity } from '../src/auth/identity.ts';
+import { createTestMailbox } from '../src/auth/test-mail.ts';
+import { loadConfig, securityConfig } from '../src/config.ts';
 import { database, readiness } from '../src/db/client.ts';
+import { exerciseRecordings } from './recordings.ts';
 
 const host = process.env.PGHOST;
 if (process.env.NODE_ENV !== 'test' || !host?.startsWith('/tmp/pendant-'))
@@ -296,7 +296,8 @@ test('every private operation requires a session, even before body validation', 
     for (const method of Object.keys(operations ?? {})) {
       const res = await app.inject({
         method: method.toUpperCase() as HTTPMethods,
-        url: path.replace('{id}', randomUUID()),
+        remoteAddress: '127.0.4.10',
+        url: path.replace('{id}', randomUUID()).replace('{day}', '2025-01-01'),
       });
       assert.equal(res.statusCode, 401, `${method} ${path}`);
     }
@@ -365,4 +366,116 @@ test('recording smoke from authenticated upload to durable PostgreSQL job', asyn
   const owner = await login('upload@example.invalid', '127.0.0.21');
   const other = await login('isolated@example.invalid', '127.0.0.21');
   await exerciseRecordings(t, { db, identity, config }, admin, `${host}/clips`, owner, other);
+});
+
+test('notes, immutable corrections, transcripts, tasks, journals and usage are owner-scoped', async () => {
+  const ip = '127.0.4.11';
+  const a = await login('notes-one@example.invalid', ip);
+  const b = await login('notes-two@example.invalid', ip);
+  const get = (path: string, status = 200, t = a) => request('GET', path, status, t, undefined, ip);
+  const owner = (await get('/me')).id;
+  const hardware_id = randomUUID(),
+    rid = randomUUID(),
+    day = '2024-12-31';
+  await admin.hardware_keys.create({ data: { hardware_id, public_key: Buffer.alloc(32, 2) } });
+  const device = await admin.devices.create({
+    data: { user_id: owner, hardware_id, name: 'test' },
+  });
+  await admin.user_settings.update({
+    where: { user_id: owner },
+    data: { recording_acknowledged: true },
+  });
+  await admin.$executeRaw`INSERT INTO recordings(id,user_id,device_id,capture_session_id,clip_id,sequence,
+    capture_start_at,capture_timezone,local_date,duration_ms,codec,size_bytes,uploaded_bytes,checksum,storage_key)
+    VALUES(${rid}::uuid,${owner}::uuid,${device.id}::uuid,gen_random_uuid(),'case',0,'2024-12-31 10:00Z',
+    'Asia/Kolkata','2024-12-31',1000,'pcm_s16le',32044,32044,repeat('0',64),${`${owner}/${rid}.wav`})`;
+  const [job] = await admin.$queryRaw<
+    { id: string; lease_token: string }[]
+  >`INSERT INTO jobs(user_id,type,target_id,idempotency_key,status,attempts,lease_token,lease_until)
+    VALUES(${owner}::uuid,'transcribe',${rid}::uuid,${`transcribe:v1:${rid}`},'running',1,gen_random_uuid(),now()+interval '60 seconds') RETURNING id,lease_token`;
+  assert.ok(job);
+  const result = JSON.stringify({
+    status: 'ready',
+    language: 'en',
+    model_version: 'mock',
+    segments: [{ start_ms: 0, end_ms: 500, text: 'initial' }],
+  });
+  await admin.$queryRaw`SELECT publish_speech(${job.id}::uuid,${job.lease_token}::uuid,1,${result}::jsonb)`;
+  await admin.$queryRaw`SELECT finish_job(${job.id}::uuid,${job.lease_token}::uuid,'succeeded')`;
+  const path = `/recordings/${rid}/transcript`;
+  const initial = await get(path);
+  await get(path, 404, b);
+  const conversation = `/conversations/${initial.conversationId}/notes`;
+  assert.equal((await get(conversation)).state, 'incomplete');
+  const usageId = randomUUID();
+  await admin.$executeRaw`INSERT INTO ai_usage(id,user_id,job_id,model,prompt_version,rates,reserved_micros)
+    VALUES(${usageId}::uuid,${owner}::uuid,${job.id}::uuid,'test','test','[]',100)`;
+  const fact = {
+    category: 'action_items',
+    kind: 'tentative',
+    segmentId: initial.segments[0].id,
+    revision: 1,
+    transcriptId: initial.id,
+    version: 1,
+    capture: initial.segments[0].captureStartAt,
+    text: 'initial',
+    quote: 'initial',
+    timezone: 'Asia/Kolkata',
+    hour: 15,
+    day,
+  };
+  const part = await admin.ai_parts.create({
+    data: {
+      user_id: owner,
+      transcript_id: initial.id,
+      first_ordinal: 0,
+      last_ordinal: 0,
+      facts: [fact],
+      usage_id: usageId,
+    },
+  });
+  const notes = await get(conversation);
+  assert.equal(notes.items[0].partId, part.id);
+  assert.equal(notes.items[0].quote, initial.segments[0].text);
+  await admin.tasks.create({
+    data: {
+      user_id: owner,
+      title: 'initial',
+      source_segment_id: fact.segmentId,
+      evidence: notes.items[0],
+      suggestion_kind: fact.kind,
+      status: 'suggested',
+    },
+  });
+  assert.deepEqual((await get('/tasks')).items[0].evidence, notes.items[0]);
+  assert.equal((await get('/tasks', 200, b)).items.length, 0);
+  await get(conversation, 404, b);
+  const edit = `/transcript-segments/${initial.segments[0].id}`;
+  await request('PATCH', edit, 404, b, { version: 1, text: 'changed' }, ip);
+  await request('PATCH', edit, 400, a, { version: 1, text: '  ' }, ip);
+  await request('PATCH', edit, 200, a, { version: 1, text: 'changed' }, ip);
+  await request('PATCH', edit, 404, a, { version: 1, text: 'stale' }, ip);
+  assert.equal((await get(path)).version, 2);
+  assert.equal((await get(path)).segments[0].text, 'changed');
+  assert.equal(await admin.transcripts.count({ where: { user_id: owner } }), 2);
+  assert.equal((await get(conversation)).items.length, 0);
+  assert.equal((await get('/tasks')).items.length, 0);
+  await get(`/journals/${day}`, 409);
+  await admin.journal_dirty.deleteMany({ where: { user_id: owner } });
+  await admin.daily_journals.create({
+    data: {
+      user_id: owner,
+      local_date: new Date(day),
+      timezone: 'Asia/Kolkata',
+      processing_state: 'ready',
+      generated: { closed: true, summary: 'test', hours: [] },
+    },
+  });
+  assert.equal((await get(`/journals/${day}`)).summary, 'test');
+  await get(`/journals/${day}`, 404, b);
+  await admin.tasks.create({ data: { user_id: owner, title: 'test', status: 'suggested' } });
+  assert.equal((await get('/tasks')).items.length, 1);
+  assert.equal((await get('/tasks', 200, b)).items.length, 0);
+  assert.equal((await get('/ai/usage')).heldMicros, 100);
+  assert.equal((await get('/ai/usage', 200, b)).heldMicros, 0);
 });

@@ -19,3 +19,7 @@
 !worker/requirements.txt
 **/.env*
 **/secrets/**
+!worker/ai/
+!worker/ai/*.py
+!worker/ai/requirements.txt
+!contracts/extraction.json

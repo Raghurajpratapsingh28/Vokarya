@@ -37,7 +37,7 @@ The readiness check verifies access to migrated job, recording, identity and bin
 
 Exports and account deletion require a session created within five minutes. Refreshing an old token does not qualify. Deletion immediately suspends sign-in, revokes sessions, releases bindings, clears consent preferences and cancels pending or ready exports. Warn users about unsynced offline copies. Tracking is implemented. Archive creation, final erasure and backup expiry are future worker tasks.
 
-Settings default to `timezone=Asia/Kolkata`, `language=auto` (also `hi` and `en`), `notifications=false`, `recordingAcknowledged=false` and `externalAiOptIn=false`. Audio retention defaults to 7 days (0–3650, with zero intended to remove audio immediately after successful processing). Transcript retention defaults to 365 days (1–3650). The API persists these preferences. Enforcement and external processing are pending. An acknowledgment does not establish other people's consent.
+Settings default to `timezone=Asia/Kolkata`, `language=auto` (also `hi` and `en`), `notifications=false`, `recordingAcknowledged=false` and `externalAiOptIn=false`. Audio retention defaults to 7 days (0–3650, with zero intended to remove audio immediately after successful processing). Transcript retention defaults to 365 days (1–3650). The API persists these preferences. Retention enforcement is pending. External processing requires current opt-in, operator enablement and available budget. An acknowledgment does not establish other people's consent.
 
 ## Pairing and transfer
 
@@ -56,7 +56,7 @@ The administrator provisions a UUID and a unique 32-byte Ed25519 public key in `
 | POST `/v1/devices/{id}/revoke` | Disable the binding and reserve the hardware |
 | DELETE `/v1/devices/{id}` | Release a paired or revoked device, hide it from the active API |
 
-Report fields are `batteryPercent`, `freeBytes`, `firmwareVersion`, `reportedConnection`, `reportedRecording` and `lastSyncAt`. Missing reports are null. `lastSeenAt` is server receipt time. The server authenticates the reporting account. It cannot independently observe the microphone, BLE link, consent or physical state. Pairing does not start capture. Journals and task handlers are planned.
+Report fields are `batteryPercent`, `freeBytes`, `firmwareVersion`, `reportedConnection`, `reportedRecording` and `lastSyncAt`. Missing reports are null. `lastSeenAt` is server receipt time. The server authenticates the reporting account. It cannot independently observe the microphone, BLE link, consent or physical state. Pairing does not start capture. Journal and task reads are independent of device reports.
 
 ## Recordings
 
@@ -107,7 +107,7 @@ POST `/v1/recordings/{id}/finalize` with no body. Expect 200 after file verifica
 
 Visible ingestion states are uploading, expired and stored. Transcription starts at not_queued. AI starts at not_requested. Further job states follow [the queue contract](../contracts/jobs.json). Revisions track recording changes. Poll the job state independently.
 
-`transcription=succeeded` confirms a committed local result. This includes silence and uncertain speech. Transcript quality and text stay in private storage. The v1 recording response exposes job state only. For a ready conversation and an opted-in user, `aiProcessing=queued` means a versioned extraction job awaits a future consumer. No text or audio goes to a provider. Revocation or deletion invalidates pending work. Terminal worker codes include `too_short`, `unsupported_audio`, `corrupt_audio`, `invalid_storage_key` and `unsupported_source`. Storage and inference retries can report `handler_error` or `lease_expired`. For integrity failures, retain the source and contact the operator before attempting a retry.
+`transcription=succeeded` confirms a committed local result. This includes silence and uncertain speech. Transcript quality and text stay in private storage. The v1 recording response exposes job state only. For a ready conversation and an opted-in user, `aiProcessing=queued` means a versioned extraction job awaits the text worker. It pauses when external processing is disabled or over budget. Only opted-in text can leave through this worker. Revocation or deletion invalidates pending work. Terminal worker codes include `too_short`, `unsupported_audio`, `corrupt_audio`, `invalid_storage_key` and `unsupported_source`. Storage and inference retries can report `handler_error` or `lease_expired`. For integrity failures, retain the source and contact the operator before attempting a retry.
 
 | Response | Client action |
 |---|---|
@@ -117,3 +117,18 @@ Visible ingestion states are uploading, expired and stored. Transcription starts
 | 422 hash_mismatch or length_mismatch | Verify the local source. Finalization resets rejected partials to zero |
 | 429 rate_limited, upload_quota or recording_quota | Back off, finish open transfers or resolve capacity before retrying |
 | 503 upload_busy, disk_pressure, recording_integrity or unavailable storage/database | Retain the source. Retry transient failures and escalate persistent integrity failures to the operator |
+
+## Transcripts, notes, journals and usage
+
+All six operations require a current owner session. Read [the AI evidence contract](AI.md) for validation, time handling and stale results. Private transcript reads are available independently of the external switch, budget and provider health. Treat every returned string as untrusted display data.
+
+| Method and path | Contract |
+|---|---|
+| GET `/v1/recordings/{id}/transcript` | Current visible transcript, recording and conversation IDs, version, quality, model, language and ordered source segments with original offsets and absolute capture times. 404 if unavailable, deleted or foreign |
+| PATCH `/v1/transcript-segments/{id}` | JSON with current positive transcript `version` and nonblank replacement `text` up to 3,000 characters. Creates a new immutable version and segment IDs. Returns its transcript `id`. A stale or foreign segment returns 404. Refetch before editing again |
+| GET `/v1/conversations/{id}/notes` | Current revision, title, state and evidence-backed facts with source/version metadata. Cursor and limit paginate validated batches. A batch can have multiple facts or none. Check nextCursor. Order evidence by capture time and restart if revision changes |
+| GET `/v1/journals/{day}` | ISO local calendar date. Summary, hourly groups, evidence, state, closed flag, version and protected user content. 409 recomputing while due or invalidated. 404 for an absent owner day |
+| GET `/v1/tasks` | Cursor-paginated owner tasks with lifecycle status, candidate kind, owner, source segment, priority, timing phrase, local date/window, optional instant and uncertainty. Evidence includes the exact excerpt when the source is current. A matched cancellation links to the retraction. No implicit reminder |
+| GET `/v1/ai/usage` | UTC month, measured input/output tokens, charged and held micro-INR and budget-paused flag. One rupee equals one million micro-INR |
+
+A recorded statement never constitutes approval of an external action. Transcription results, committed task suggestions and generated notes can become available at different times. An incomplete journal can still contain useful evidence.

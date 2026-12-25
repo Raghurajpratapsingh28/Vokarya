@@ -55,6 +55,14 @@ SELECT NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '$name')
 SQL
 done
 cat >> "$batch" <<'SQL'
+\set bootstrap_ai `printenv PENDANT_CREATE_AI`
+\if :bootstrap_ai
+  SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='pendant_ai' AND NOT rolcanlogin) AS enable_ai \gset
+  \if :enable_ai
+    \set ai_password `printenv AI_DB_PASSWORD`
+    ALTER ROLE pendant_ai LOGIN PASSWORD :'ai_password';
+  \endif
+\endif
 \set bootstrap_worker `printenv PENDANT_CREATE_WORKER`
 \if :bootstrap_worker
   SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='pendant_worker' AND NOT rolcanlogin) AS enable_login \gset

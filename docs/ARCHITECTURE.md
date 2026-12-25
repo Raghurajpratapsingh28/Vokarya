@@ -2,7 +2,7 @@
 
 ## System
 
-Solid edges describe the implemented foundation. Dashed edges describe planned application work. Resumable uploads land on a private volume and enqueue work in PostgreSQL. An independent CPU worker loads one model, recovers leases and consumes transcription jobs only.
+Solid edges describe the implemented foundation. The external provider path is conditional. Resumable uploads land on a private volume and enqueue work in PostgreSQL. An independent CPU worker loads one model, recovers leases and consumes transcription jobs only.
 
 ```mermaid
 flowchart LR
@@ -20,8 +20,8 @@ flowchart LR
   Worker -->|recover expired leases| DB
   Cache[(Pinned offline weights)] -->|read only| Worker
   Worker -->|transcripts, segments, conversation revision and eligible extraction jobs| DB
-  Text[Planned extraction process] -.->|jobs and results| DB
-  Text -.->|consented minimal text only| Luna[OpenAI Responses]
+  Text[Text worker] -->|jobs, notes, usage and journal rollups| DB
+  Text -->|enabled, consented and funded text only| Luna[OpenAI Responses]
 ```
 
 ## Runtime dependencies
@@ -46,7 +46,7 @@ flowchart TD
   PrismaCLI[prisma.config.ts] --> Env
   Migrator[scripts/migrate.ts] --> Env
   Migrator --> Script[db/migrate.sh]
-  Script --> SQL[Ordered migrations 001 through 006]
+  Script --> SQL[Ordered migrations 001 through 007]
   SQL --> Tables
   Routes --> Ingestion[recordings/service.ts]
   Ingestion --> Volume[recordings/volume.ts]
@@ -64,9 +64,17 @@ flowchart TD
   Queue --> Contract
   Queue --> Psycopg[Psycopg 3]
   Psycopg --> Tables
+  Routes --> Notes[notes/repository.ts]
+  Notes --> Client
+  Text[worker/ai/worker.py] --> Queue
+  Text --> Journal[ai/journal.py]
+  Journal --> Psycopg
+  Text --> Adapter[ai/provider.py]
+  Adapter --> SchemaAI[ai/schema.py]
+  Adapter --> SDK[OpenAI Responses SDK]
 ```
 
-`api/src` owns HTTP orchestration. Account and device repositories use Prisma and transactional owner checks. The auth module integrates Better Auth. Recording handlers reserve, resume and verify individual clips. Journal handlers remain future work. `api/test` exercises the app without binding a socket. `contracts/` owns wire schemas, `db/` owns SQL migrations, `prisma/` owns ORM models and `worker/` owns local inference. `infra/` and the Compose files describe deployment. `scripts/` and `Makefile` provide operator commands. `docs/adr` captures choices and `docs/runbooks` covers recovery.
+`api/src` owns HTTP orchestration. Account and device repositories use Prisma and transactional owner checks. The auth module integrates Better Auth. Recording handlers reserve, resume and verify individual clips. Notes routes expose owner-scoped transcripts, corrections, tasks, usage and journals. `api/test` exercises the app without binding a socket. `contracts/` owns wire schemas, `db/` owns SQL migrations, `prisma/` owns ORM models and `worker/` owns local inference. `infra/` and the Compose files describe deployment. `scripts/` and `Makefile` provide operator commands. `docs/adr` captures choices and `docs/runbooks` covers recovery.
 
 ## Ingestion sequence
 
@@ -138,3 +146,36 @@ sequenceDiagram
 ```
 
 The integration suite emulates both external parties with temporary keys. No physical device was used.
+
+## Text extraction and daily rollup
+
+```mermaid
+sequenceDiagram
+  participant API as Fastify
+  participant PG as PostgreSQL
+  participant T as Text worker
+  participant R as OpenAI Responses
+  API->>PG: Read current transcript even without AI
+  opt Operator enabled
+    T->>PG: Claim eligible conversation revision
+    loop Unprocessed ready segments
+      T->>PG: Check lease, account, live evidence and opt-in
+      T->>PG: Reserve monthly cost under owner lock
+      alt Budget available and consent still current
+        T->>R: Temporary labels, text, capture time and zone
+        R-->>T: Strict response and token usage
+        T->>PG: Settle usage even for rejected results
+        T->>T: Validate spans, intent, dates and actor
+        T->>PG: Fence and checkpoint valid evidence
+      else Paused or stale
+        T->>PG: Defer or discard without sending
+      end
+    end
+    T->>PG: Commit current manifest and complete live lease
+  end
+  API->>PG: Edits and deletions invalidate affected days
+  T->>PG: Reconcile suggestions, hourly notes and daily journal
+  T->>PG: Schedule local midnight pass
+```
+
+The text container has an independent database role and no shared filesystem with speech. See [AI contracts and limits](AI.md). No transcript or journal is passed through a speech-provider API.

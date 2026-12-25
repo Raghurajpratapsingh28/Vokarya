@@ -11,7 +11,10 @@ const template = readFileSync('.env.example', 'utf8');
 try {
   const generated = template
     .replace(/^DATABASE_URL=$/m, `DATABASE_URL=${localUrl(secret())}`)
-    .replace(/^(POSTGRES_PASSWORD|WORKER_DB_PASSWORD|AUTH_SECRET)=$/gm, (line) => line + secret());
+    .replace(
+      /^(POSTGRES_PASSWORD|WORKER_DB_PASSWORD|AI_DB_PASSWORD|AUTH_SECRET)=$/gm,
+      (line) => line + secret(),
+    );
   writeFileSync('.env', generated, { mode: 0o600, flag: 'wx' });
   console.log('Created .env for local use');
 } catch (error) {
@@ -23,6 +26,7 @@ try {
   }
   if (current.AUTH_SECRET === undefined) additions.push(`AUTH_SECRET=${secret()}`);
   if (current.WORKER_DB_PASSWORD === undefined) additions.push(`WORKER_DB_PASSWORD=${secret()}`);
+  if (current.AI_DB_PASSWORD === undefined) additions.push(`AI_DB_PASSWORD=${secret()}`);
   if (additions.length) appendFileSync('.env', `\n${additions.join('\n')}\n`);
   console.log('Preserved existing .env values');
 }

@@ -1,0 +1,175 @@
+{
+  "type": "json_schema",
+  "name": "pendant_notes_v1",
+  "strict": true,
+  "schema": {
+    "$defs": {
+      "Action": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["commitment", "tentative", "correction", "cancellation"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing"
+          },
+          "priority": {
+            "enum": ["low", "normal", "high"],
+            "title": "Priority",
+            "type": "string"
+          }
+        },
+        "required": ["source", "quote", "text", "kind", "owner", "timing", "priority"],
+        "title": "Action",
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "timing": {
+            "title": "Timing",
+            "type": "string"
+          }
+        },
+        "required": ["source", "quote", "text", "timing"],
+        "title": "Event",
+        "type": "object"
+      },
+      "Span": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": ["source", "quote", "text"],
+        "title": "Span",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "conversation_title": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Span"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "summary": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Span"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "important_points": {
+        "items": {
+          "$ref": "#/$defs/Span"
+        },
+        "title": "Important Points",
+        "type": "array"
+      },
+      "decisions": {
+        "items": {
+          "$ref": "#/$defs/Span"
+        },
+        "title": "Decisions",
+        "type": "array"
+      },
+      "ideas": {
+        "items": {
+          "$ref": "#/$defs/Span"
+        },
+        "title": "Ideas",
+        "type": "array"
+      },
+      "action_items": {
+        "items": {
+          "$ref": "#/$defs/Action"
+        },
+        "title": "Action Items",
+        "type": "array"
+      },
+      "events": {
+        "items": {
+          "$ref": "#/$defs/Event"
+        },
+        "title": "Events",
+        "type": "array"
+      },
+      "unresolved_questions": {
+        "items": {
+          "$ref": "#/$defs/Span"
+        },
+        "title": "Unresolved Questions",
+        "type": "array"
+      }
+    },
+    "required": [
+      "conversation_title",
+      "summary",
+      "important_points",
+      "decisions",
+      "ideas",
+      "action_items",
+      "events",
+      "unresolved_questions"
+    ],
+    "title": "Notes",
+    "type": "object"
+  }
+}

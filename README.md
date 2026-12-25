@@ -1,6 +1,6 @@
 # AI Pendant backend
 
-Fastify, TypeScript, Better Auth and Prisma on PostgreSQL. The backend supports verified sessions, pairing, resumable recording uploads on a private volume and a durable job queue. The independent Python worker transcribes locally with multilingual Faster Whisper and stores timestamped conversation evidence. AI extraction, transcript display, completed exports and final erasure remain future work. Use synthetic data.
+Fastify, TypeScript, Better Auth and Prisma on PostgreSQL. The backend supports verified sessions, pairing, resumable recording uploads on a private volume and a durable job queue. The independent Python worker transcribes locally with multilingual Faster Whisper and stores timestamped conversation evidence. A separate text worker maintains hourly and daily journals. The optional Responses adapter is off by default. Completed exports and final erasure remain future work. Use synthetic data.
 
 ## Run locally
 
@@ -13,6 +13,7 @@ make setup
 make check
 make integration
 make smoke-recording
+make eval-ai
 make weights MODEL=tiny
 make start
 make smoke
@@ -21,6 +22,8 @@ make stop
 ```
 
 See the [speech worker runbook](docs/runbooks/worker.md) for CPU configuration, offline weights and the real smoke test. Stage both models for the [benchmark and accuracy limitations](docs/TESTING.md#speech-benchmark). Local tests found poor Hindi accuracy. Keep unattended AI processing disabled.
+
+See [AI processing](docs/AI.md) and [the AI runbook](docs/runbooks/ai.md) for the disabled-by-default adapter, cost limits, synthetic evaluation and live opt-in. The default development stack works without an OpenAI key.
 
 See the [recording protocol](docs/API.md#recordings) for client retries. `make smoke-recording` exercises the complete upload through queue insertion with temporary storage and PostgreSQL. Setup generates Prisma Client and local credentials. Startup applies SQL migrations. The development API binds to localhost port 3000. Without SMTP, delivery returns 503. `make integration` exercises the real auth and pairing flows with an in-process mailbox, ephemeral hardware keys and a disposable database. `make deploy` is only a configuration preflight.
 

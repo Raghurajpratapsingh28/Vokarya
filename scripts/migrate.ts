@@ -47,7 +47,16 @@ function migrate() {
       workerPassword === runtimePassword)
   )
     throw new DatabaseConfigError('Invalid WORKER_DB_PASSWORD');
+  const aiPassword = bootstrap ? process.env.AI_DB_PASSWORD : undefined;
+  if (
+    aiPassword &&
+    (!/^[a-f0-9]{64}$/.test(aiPassword) ||
+      [password, workerPassword, runtimePassword].includes(aiPassword))
+  )
+    throw new DatabaseConfigError('Invalid AI_DB_PASSWORD');
   const pg: NodeJS.ProcessEnv = {
+    PENDANT_CREATE_AI: aiPassword ? 'true' : 'false',
+    AI_DB_PASSWORD: aiPassword,
     PENDANT_CREATE_WORKER: workerPassword ? 'true' : 'false',
     WORKER_DB_PASSWORD: workerPassword,
     PATH: process.env.PATH,

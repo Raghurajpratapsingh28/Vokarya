@@ -1,6 +1,6 @@
 # PostgreSQL and Prisma
 
-[Prisma schema](../prisma/schema.prisma) contains the 23 models read from a freshly migrated cluster. Prisma Client 7.10.1 and `@prisma/adapter-pg` supply the runtime data layer for Better Auth, account operations, devices, readiness and transactions. The versioned [SQL files](../db/migrations/) own DDL. See [ADR 007](adr/007-prisma.md).
+[Prisma schema](../prisma/schema.prisma) contains the 27 models read from a freshly migrated cluster. Prisma Client 7.10.1 and `@prisma/adapter-pg` supply the runtime data layer for Better Auth, account operations, devices, readiness and transactions. The versioned [SQL files](../db/migrations/) own DDL. See [ADR 007](adr/007-prisma.md).
 
 | Migration | Responsibility |
 |---|---|
@@ -10,6 +10,7 @@
 | 004_binding_epoch | Transfer invalidation and session creation guard for pending deletion |
 | 005_ingestion | Reservations, capture sessions, file cleanup, AI state, leases, queue functions, consent cancellation and grants |
 | 006_transcription | Fenced speech writes, segment times and quality, versioned conversation sources and extraction invalidation |
+| 007_notes | Text worker role and lease checks, usage holds, incremental parts, corrections, hourly notes and journal invalidation |
 
 ## Implemented ERD
 
@@ -33,6 +34,11 @@ erDiagram
   recordings ||--o{ conversation_recordings : sources
   conversations ||--o{ ai_extractions : derives
   users ||--o{ daily_journals : maintains
+  users ||--o{ hourly_notes : aggregates
+  users ||--o{ journal_dirty : schedules
+  jobs ||--o{ ai_usage : reserves
+  transcripts ||--o{ ai_parts : partitions
+  ai_usage ||--o| ai_parts : funds
   conversations ||--o{ important_points : highlights
   transcript_segments ||--o{ important_points : supports
   users ||--o{ tasks : reviews
@@ -133,7 +139,8 @@ The schema enforces identity `(user_id,type,idempotency_key)`, attempt bounds an
 stateDiagram-v2
   [*] --> queued
   queued --> running: Lease and increment attempts
-  running --> succeeded: Fenced transcript and group commit
+  running --> succeeded: Fenced transcript or extraction manifest
+  running --> queued: Budget pause with attempt refunded
   running --> queued: Transient failure or expired lease below cap
   running --> failed: Permanent failure or exhausted attempts
   queued --> cancelled: Delete or withdraw consent
@@ -144,7 +151,7 @@ stateDiagram-v2
   succeeded --> [*]
 ```
 
-The API inserts a transcribe job with key `transcribe:v1:<recording UUID>` inside the finalization transaction. `next_run_at` is the earliest eligible time, defaulting to now. The worker only claims transcription jobs and checks account, consent and target eligibility. An extraction queue entry requires an eligible conversation and external AI opt-in. There is no extraction consumer.
+The API inserts a transcribe job with key `transcribe:v1:<recording UUID>` inside the finalization transaction. `next_run_at` is the earliest eligible time, defaulting to now. The speech worker only claims transcription jobs and checks account, consent and target eligibility. An extraction queue entry requires an eligible conversation and external AI opt-in. The text consumer checks eligibility before every request. See [AI processing](AI.md).
 
 `claim_job` locks one due row with `FOR UPDATE SKIP LOCKED`, increments the attempt and creates a new UUID lease token for 60 seconds. `heartbeat_job` renews every 20 seconds while a handler runs. `finish_job` checks the current token and database deadline before accepting the transition. The Python wrapper commits the result writer in that same transaction. An exception rolls back completion. A stale lease loses its right to write. Effects outside this transaction must be idempotent.
 
@@ -158,4 +165,10 @@ The worker calls `speech_source` using the current job and token. Inference hold
 
 Group by user, binding and capture session. Gaps of up to five minutes from one clip's end to the next start connect clips. Order by capture time and recording ID. A delayed bridge keeps the earliest group's ID, moves the links and retires merged groups. Each active membership pins the exact transcript through a composite owner, recording and transcript FK. A new result increments the conversation revision and invalidates superseded extractions. Titles start empty.
 
-An opted-in group with ready speech gets one local `extract:v1:<conversation UUID>:<revision>` job. Only ready sources are eligible. The future consumer must recheck the revision, current consent, operator switch, budget, quality and live source IDs. Deleting a recording removes its live membership and invalidates pending extraction. Remaining groups become incomplete pending review or regrouping. Historical transcript erasure and backup expiry are separate privacy work.
+An opted-in group with ready speech gets one local `extract:v1:<conversation UUID>:<revision>` job. Only ready sources are eligible. The text worker rechecks the revision, current consent, operator switch, budget, quality and live source IDs. Deleting a recording removes its live membership and invalidates pending extraction. Remaining groups become incomplete pending review or regrouping. Historical transcript erasure and backup expiry are separate privacy work.
+
+## Extraction and journal storage
+
+Migration 007 adds the separate `pendant_ai` role with three connection slots. The process uses two connections, one for queue control and one for dispatch, billing and local aggregation. A restricted source function supplies a bounded slice only under a current lease. The owner lock serializes reservation, correction, cancellation and publication. No lock spans the external request. The authenticated API reads evidence through scoped queries and uses `correct_segment` to create an immutable transcript version and rebind its conversation. A correction retains the source quality classification.
+
+`ai_usage` tracks per-attempt reservations, UTC-month spending, actual token categories and pricing snapshots. `ai_parts` stores validated facts keyed by transcript and starting ordinal. `current_parts` joins only live memberships. The AI extraction row stores a revision manifest. A source change invalidates superseded manifests and removes replaced parts while keeping transcripts. `journal_dirty` is a coalesced local work list with one wake time per owner and day. `hourly_notes` groups by day, zone and local hour. `daily_journals.generated` remains independent of edited content. See [cost and recomputation rules](AI.md).
