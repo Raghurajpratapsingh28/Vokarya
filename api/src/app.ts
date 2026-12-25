@@ -1,3 +1,5 @@
+import type { ClipStorage } from './recordings/volume.ts';
+import type { Limits } from './recordings/service.ts';
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
 import swagger from '@fastify/swagger';
@@ -15,6 +17,8 @@ export interface Services {
   db: PrismaClient;
   identity: Identity;
   config: SecurityConfig;
+  storage?: ClipStorage;
+  limits?: Limits;
 }
 export function createApp(probe: () => Promise<void>, services?: Services) {
   const config = services?.config;
@@ -63,8 +67,10 @@ export function createApp(probe: () => Promise<void>, services?: Services) {
     );
   });
   app.setNotFoundHandler((_, reply) => reply.code(404).send({ error: 'not_found' }));
-  app.setErrorHandler((error, _, reply) => {
+  app.setErrorHandler((error, req, reply) => {
     const e = error as { statusCode?: number; publicCode?: string };
+    if (req.routeOptions.url?.startsWith('/v1/recordings') && !e.statusCode)
+      return reply.code(503).send({ error: 'recording_unavailable' });
     const status = e.statusCode && e.statusCode >= 400 && e.statusCode <= 599 ? e.statusCode : 500;
     if (status === 429 && !reply.hasHeader('retry-after')) reply.header('Retry-After', '60');
     return reply.code(status).send({
@@ -95,7 +101,7 @@ export function createApp(probe: () => Promise<void>, services?: Services) {
       if (!config?.origins.includes(origin)) return cb(failure(403, 'origin_denied'), false);
       cb(null, true);
     },
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type'],
     exposedHeaders: ['X-Request-ID', 'Retry-After'],
     credentials: false,
@@ -109,7 +115,8 @@ export function createApp(probe: () => Promise<void>, services?: Services) {
       if (!hit.isAllowed && hit.isExceeded) throw failure(429, 'rate_limited');
     });
     registerHealth(routes, probe);
-    if (services) registerRoutes(routes, services.db, services.identity);
+    if (services)
+      registerRoutes(routes, services.db, services.identity, services.storage, services.limits);
   });
   return app;
 }

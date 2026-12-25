@@ -11,9 +11,11 @@
 !api/src/
 !api/src/**/*.ts
 !contracts/
+!contracts/jobs.json
 !contracts/health.json
 !contracts/schema.ts
 !worker/
+!worker/jobs.py
 !worker/worker.py
 !worker/requirements.txt
 **/.env*

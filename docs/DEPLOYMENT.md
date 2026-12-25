@@ -12,13 +12,14 @@ flowchart TB
     end
     subgraph Private[internal network]
       API[Fastify port 3000]
-      Worker[Idle Python worker]
+      Worker[Python lease recovery]
       D[(PostgreSQL port 5432)]
       M[One-shot migrator]
     end
     Proxy -->|private network, live and v1| API
     API --> D
     M --> D
+    Worker -->|queue functions| D
     D --> PG[(postgres volume)]
     API --> Audio[(recordings volume)]
     Worker -->|read only| Audio
@@ -40,8 +41,16 @@ Allow remaining memory for the VM, Docker, filesystem cache and migration. Verif
 ## Preflight
 
 1. Review [security gates](SECURITY.md), [startup](runbooks/startup.md) and [recovery](runbooks/backup-restore.md). Set up encrypted storage and backups. Restrict SSH to administrators and ingress to 80/443. Never publish PostgreSQL.
-2. Place production-only configuration outside source control with mode 0600. Supply independent generated 64-character lowercase hex values for `POSTGRES_PASSWORD`, the runtime password in `DATABASE_URL=postgresql://pendant_api:RUNTIME_PASSWORD@db:5432/pendant` and `AUTH_SECRET` and a bare DNS hostname in `PUBLIC_DOMAIN`. Set authenticated SMTP on port 465 using `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and verified `MAIL_FROM`. Leave `CORS_ORIGINS` empty for native-only clients. Avoid exported variables overriding the file.
+2. Place production-only configuration outside source control with mode 0600. Supply independent generated 64-character lowercase hex values for `POSTGRES_PASSWORD`, `WORKER_DB_PASSWORD`, the runtime password in `DATABASE_URL=postgresql://pendant_api:RUNTIME_PASSWORD@db:5432/pendant` and `AUTH_SECRET` and a bare DNS hostname in `PUBLIC_DOMAIN`. Set authenticated SMTP on port 465 using `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and verified `MAIL_FROM`. Leave `CORS_ORIGINS` empty for native-only clients. Avoid exported variables overriding the file.
 3. Run `PROD_ENV_FILE=/secure/path/pendant.env make deploy`. This renders `compose.yaml` with `compose.prod.yaml` quietly. It does not validate DNS, certificates, credential strength, container startup or remote access. Never add the development overlay.
 4. Before future rollout, verify images on the host, test Caddy configuration and certificate renewal, back up, review migrations and record previous image digests. Require readiness from inside the private network and HTTPS liveness from outside. Monitor restarts and use [rollback](runbooks/rollback.md) on failure.
 
 Delivery, paid services and DNS changes remain manual future work. No deployment job runs in CI.
+
+## Recording volume and queue
+
+Run setup before upgrading local Compose so the migrator can enable the independent worker login. Provision a different random 64-character hex password in production. The migrator creates the limited `pendant_worker` role and enables a login on first bundled setup. Coordinate later rotation inside PostgreSQL. The worker receives only its own PG settings. Confirm `queue_ready` and zero registered handlers. Each worker uses one persistent connection and has a read-only recording mount.
+
+Mount an encrypted, persistent POSIX filesystem at `/recordings`. The API UID 1000 needs read/write access. Set the root directory to UID 1000, GID 10001 and mode 2750 for inherited worker group access. Verify ownership on first startup and after restoration. Owner directories and files use modes 0750 and 0640 or stricter. Both partial and final files live on that same filesystem. Check directory sync and atomic rename support. Keep this path outside the Caddy document tree. Use a single API instance for the initial host.
+
+Allow 512 MiB of free headroom plus room for incoming data and the database. Each owner has a 4 GiB reservation cap, 4,096 unpurged clip slots and 120 simultaneous open clips. Pending reservations charge the entire declared length. Current WAV μ-law consumes about 57.6 MB per recorded hour and PCM consumes 115.2 MB before headers. Size the disk for the backlog and backups. Automatic retention after successful processing depends on the next phases. Monitor [metrics and recovery](runbooks/health.md).

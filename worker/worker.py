@@ -1,4 +1,4 @@
-"""Lifecycle only. No job claims, model downloads or network calls."""
+"""Recover expired leases. Register real handlers when adapters are available."""
 
 import os
 import signal
@@ -19,7 +19,24 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     print('{"event":"worker_idle"}', flush=True)
-    stop.wait()
+    if not os.environ.get("PGHOST"):
+        stop.wait()
+    else:
+        import psycopg
+        from jobs import Queue
+
+        while not stop.is_set():
+            try:
+                with psycopg.connect(
+                    autocommit=True,
+                    connect_timeout=5,
+                    options="-c statement_timeout=5000 -c lock_timeout=2000",
+                ) as db:
+                    print('{"event":"queue_ready","handlers":0}', flush=True)
+                    Queue(db).run({}, stop)
+            except psycopg.Error:
+                print('{"event":"queue_connection_error"}', flush=True)
+                stop.wait(5)
     print('{"event":"worker_stopped"}', flush=True)
 
 

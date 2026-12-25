@@ -39,7 +39,17 @@ function migrate() {
   }
 
   // Keep connection secrets off argv. Use only URL-derived libpq settings.
+  const workerPassword = bootstrap ? process.env.WORKER_DB_PASSWORD : undefined;
+  if (
+    workerPassword &&
+    (!/^[a-f0-9]{64}$/.test(workerPassword) ||
+      workerPassword === password ||
+      workerPassword === runtimePassword)
+  )
+    throw new DatabaseConfigError('Invalid WORKER_DB_PASSWORD');
   const pg: NodeJS.ProcessEnv = {
+    PENDANT_CREATE_WORKER: workerPassword ? 'true' : 'false',
+    WORKER_DB_PASSWORD: workerPassword,
     PATH: process.env.PATH,
     HOME: process.env.HOME,
     TMPDIR: process.env.TMPDIR,

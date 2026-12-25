@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pendant job state v1",
+  "type": "object",
+  "required": ["type", "status", "attempts"],
+  "properties": {
+    "type": { "enum": ["transcribe", "extract"] },
+    "status": { "enum": ["queued", "running", "succeeded", "failed", "cancelled"] },
+    "attempts": { "type": "integer", "minimum": 0 }
+  },
+  "x-transitions": {
+    "queued": ["running", "cancelled"],
+    "running": ["succeeded", "queued", "failed", "cancelled"],
+    "failed": ["queued", "cancelled"],
+    "succeeded": [],
+    "cancelled": []
+  },
+  "x-policy": {
+    "version": 1,
+    "leaseSeconds": 60,
+    "heartbeatSeconds": 20,
+    "attemptLimit": 4,
+    "retryBaseSeconds": 5,
+    "manualRetries": 1
+  }
+}

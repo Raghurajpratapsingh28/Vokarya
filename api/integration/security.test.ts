@@ -1,3 +1,4 @@
+import { exerciseRecordings } from './recordings.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
@@ -358,4 +359,10 @@ test('real HTTP smoke using application readiness and private runtime role', asy
   });
   assert.match(stdout, /live 200 ok/);
   assert.match(stdout, /ready 200 ready/);
+});
+
+test('recording smoke from authenticated upload to durable PostgreSQL job', async (t) => {
+  const owner = await login('upload@example.invalid', '127.0.0.21');
+  const other = await login('isolated@example.invalid', '127.0.0.21');
+  await exerciseRecordings(t, { db, identity, config }, admin, `${host}/clips`, owner, other);
 });

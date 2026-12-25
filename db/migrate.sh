@@ -54,4 +54,14 @@ SELECT NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '$name')
 \endif
 SQL
 done
+cat >> "$batch" <<'SQL'
+\set bootstrap_worker `printenv PENDANT_CREATE_WORKER`
+\if :bootstrap_worker
+  SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='pendant_worker' AND NOT rolcanlogin) AS enable_login \gset
+  \if :enable_login
+    \set worker_password `printenv WORKER_DB_PASSWORD`
+    ALTER ROLE pendant_worker LOGIN PASSWORD :'worker_password';
+  \endif
+\endif
+SQL
 psql -X -w -v ON_ERROR_STOP=1 --single-transaction --file="$batch"

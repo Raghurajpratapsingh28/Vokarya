@@ -1,3 +1,4 @@
+import { chunkLimit } from '../contracts/schema.ts';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -12,6 +13,15 @@ const config = securityConfig({ AUTH_SECRET: randomBytes(32).toString('hex') });
 const app = createApp(async () => {}, { db, config, identity: createIdentity(db, config) });
 await app.ready();
 const spec = app.swagger();
+// Fastify validates a Buffer. Describe its wire representation for native clients.
+spec.paths['/v1/recordings/{id}/bytes'].put.requestBody = {
+  required: true,
+  content: {
+    'application/octet-stream': {
+      schema: { type: 'string', format: 'binary', maxLength: chunkLimit },
+    },
+  },
+};
 await app.close();
 await db.$disconnect();
 const types = astToString(await openapiTS(spec));

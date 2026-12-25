@@ -20,6 +20,15 @@ api/src/routes.ts
 api/src/errors.ts
 api/src/account/repository.ts
 api/src/devices/repository.ts
+api/src/recordings/service.ts
+api/src/recordings/volume.ts
+api/src/recordings/maintenance.ts
+api/src/recordings/routes.ts
+api/integration/recordings.ts
+contracts/jobs.json
+db/migrations/005_ingestion.sql
+worker/jobs.py
+worker/tests/queue_postgres.py
 api/integration/security.test.ts
 contracts/schema.ts
 prisma.config.ts

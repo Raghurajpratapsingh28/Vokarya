@@ -1,3 +1,4 @@
+import jobContract from './jobs.json' with { type: 'json' };
 import { Type as T, type Static, type TProperties, type TSchema } from '@sinclair/typebox';
 
 export const object = <P extends TProperties>(fields: P) =>
@@ -90,3 +91,41 @@ export const device = object({
   reportedConnection: nullable(connection),
   revision: T.Integer(),
 });
+
+export const chunkLimit = 1024 * 1024;
+export const chunkOffset = object({ offset: T.String({ pattern: '^(0|[1-9][0-9]{0,6})$' }) });
+export const startClip = object({
+  deviceId: id,
+  clipId: id,
+  sessionId: id,
+  sequence: T.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  captureStartAt: T.String({
+    format: 'date-time',
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?Z$',
+  }),
+  captureTimezone: T.String({ maxLength: 64, pattern: '^(UTC|[A-Za-z_+-]+/[A-Za-z0-9_+/-]+)$' }),
+  durationMs: T.Integer({ minimum: 1000, maximum: 300000 }),
+  codec: T.Union([T.Literal('pcm_s16le'), T.Literal('mulaw')]),
+  sizeBytes: T.Integer({ minimum: 1, maximum: 9600044 }),
+  sha256: T.String({ pattern: '^[0-9a-f]{64}$' }),
+});
+export type StartClip = Static<typeof startClip>;
+export const clip = object({
+  ...startClip.properties,
+  id,
+  localDate: T.String({ format: 'date' }),
+  createdAt: time,
+  uploadedBytes: bytes,
+  ingestion: T.Union(['uploading', 'expired', 'stored'].map((value) => T.Literal(value))),
+  transcription: T.Union(
+    ['not_queued', ...jobContract.properties.status.enum].map((value) => T.Literal(value)),
+  ),
+  aiProcessing: T.Union(
+    ['not_requested', ...jobContract.properties.status.enum].map((value) => T.Literal(value)),
+  ),
+  attempts: T.Integer(),
+  nextRunAt: nullable(time),
+  errorCode: nullable(T.String()),
+  revision: T.Integer(),
+});
+export const chunkProgress = object({ id, uploadedBytes: bytes });

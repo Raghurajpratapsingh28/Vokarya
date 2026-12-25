@@ -1,3 +1,6 @@
+import { mkdir, lstat } from 'node:fs/promises';
+import { privateVolume } from './recordings/volume.ts';
+import { maintenance } from './recordings/maintenance.ts';
 import { readEnvironment } from './db/url.ts';
 import { createApp } from './app.ts';
 import { loadConfig, securityConfig } from './config.ts';
@@ -10,6 +13,7 @@ async function main() {
     'HOST',
     'PORT',
     'DATABASE_URL',
+    'RECORDINGS_DIR',
     'AUTH_SECRET',
     'CORS_ORIGINS',
     'TRUST_PROXY',
@@ -23,8 +27,20 @@ async function main() {
   const config = securityConfig(env);
   const db = database(options);
   const identity = createIdentity(db, config);
-  const app = createApp(() => readiness(db), { db, identity, config });
+  const directory = env.RECORDINGS_DIR ?? 'recordings';
+  if (!directory.trim()) throw Error('Invalid RECORDINGS_DIR');
+  await mkdir(directory, { recursive: true, mode: 0o750 });
+  if (!(await lstat(directory)).isDirectory()) throw Error('Invalid RECORDINGS_DIR');
+  const storage = privateVolume(directory);
+  const app = createApp(
+    async () => {
+      await readiness(db);
+      await storage.capacity();
+    },
+    { db, identity, config, storage },
+  );
   app.addHook('onClose', async () => db.$disconnect());
+  maintenance(app, db, storage);
   let closing = false;
   const shutdown = async () => {
     if (closing) return;

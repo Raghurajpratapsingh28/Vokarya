@@ -83,8 +83,8 @@ SELECT id FROM jobs LIMIT 0;
 DO $$
 BEGIN
   IF has_schema_privilege('public','CREATE') OR has_table_privilege('schema_migrations','UPDATE')
-    OR has_table_privilege('hardware_keys','INSERT') OR has_table_privilege('recordings','SELECT')
-    OR has_column_privilege('jobs','user_id','SELECT') THEN
+    OR has_table_privilege('hardware_keys','INSERT') OR has_table_privilege('recordings','DELETE')
+    OR has_column_privilege('jobs','user_id','UPDATE') OR has_function_privilege('claim_job(text)','EXECUTE') OR has_table_privilege('pendant_worker','users','SELECT') THEN
     RAISE EXCEPTION 'Unexpected runtime privileges';
   END IF;
 END $$;

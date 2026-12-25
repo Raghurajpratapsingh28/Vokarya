@@ -1,22 +1,25 @@
 # AI Pendant backend
 
-Fastify, TypeScript, Better Auth and Prisma on PostgreSQL, with an idle Python worker. The API supports OTP sign-in, database sessions, account preferences, privacy request tracking and proof-based device pairing. Health contracts are preserved. Audio ingestion, export file generation, final deletion, transcription and AI processing are pending. Use synthetic data.
+Fastify, TypeScript, Better Auth and Prisma on PostgreSQL. The backend supports verified sessions, pairing, resumable recording uploads on a private volume and a durable job queue. The Python worker recovers expired leases. Transcription, AI extraction, exports and final account erasure are future work. Use synthetic data.
 
 ## Run locally
 
 Use Node 22.24.0, Python 3.13, Ruff 0.12.0 and Docker Compose v2. Integration tests run independently with native PostgreSQL server and client tools. See [development](docs/DEVELOPMENT.md).
 
 ```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r worker/requirements-dev.txt
 make setup
 make check
 make integration
+make smoke-recording
 make start
 make smoke
 make status
 make stop
 ```
 
-Setup generates Prisma Client and local credentials. Startup applies SQL migrations. The development API binds to localhost port 3000. Without SMTP, delivery returns 503. `make integration` exercises the real auth and pairing flows with an in-process mailbox, ephemeral hardware keys and a disposable database. `make deploy` is only a configuration preflight.
+See the [recording protocol](docs/API.md#recordings) for client retries. `make smoke-recording` exercises the complete upload through queue insertion with temporary storage and PostgreSQL. Setup generates Prisma Client and local credentials. Startup applies SQL migrations. The development API binds to localhost port 3000. Without SMTP, delivery returns 503. `make integration` exercises the real auth and pairing flows with an in-process mailbox, ephemeral hardware keys and a disposable database. `make deploy` is only a configuration preflight.
 
 ## Connect your PostgreSQL database
 

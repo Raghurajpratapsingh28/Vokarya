@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 "PENDANT_",
                 "POSTGRES_",
                 "PG",
+                "WORKER_DB_",
                 "SMTP",
                 "AUTH_",
                 "BETTER_AUTH",
@@ -98,6 +99,11 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                     "node",
                     "--experimental-strip-types",
                     "--test",
+                    *(
+                        ["--test-name-pattern=recording smoke"]
+                        if "--smoke-recording" in sys.argv
+                        else []
+                    ),
                     "api/integration/security.test.ts",
                 ],
                 env=env,
@@ -120,6 +126,10 @@ with tempfile.TemporaryDirectory(prefix="pendant-", dir="/tmp") as tmp:
                 raise RuntimeError("Sensitive output in integration tests")
             print(output)
             tests.check_returncode()
+            if "--smoke-recording" in sys.argv:
+                print("Authenticated recording smoke passed")
+                sys.exit(0)
+            run(sys.executable, "-m", "tests.queue_postgres", cwd="worker")
         env["PGDATABASE"] = "upgrade"
         run("createdb", "upgrade")
         env["DATABASE_URL"] = connection("postgres", "upgrade")

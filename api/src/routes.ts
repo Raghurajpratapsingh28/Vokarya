@@ -5,6 +5,9 @@ import type { Identity, Principal } from './auth/identity.ts';
 import { accountStore } from './account/repository.ts';
 import { deviceStore } from './devices/repository.ts';
 import * as s from '../../contracts/schema.ts';
+import { recordingRoutes } from './recordings/routes.ts';
+import type { Limits } from './recordings/service.ts';
+import { privateVolume, type ClipStorage } from './recordings/volume.ts';
 import { failure } from './errors.ts';
 
 declare module 'fastify' {
@@ -29,7 +32,13 @@ const secure = { security: [{ bearerAuth: [] as string[] }], querystring: empty 
 const success = { ...errors, 200: s.ok };
 const rate = (max: number) => ({ rateLimit: { max, timeWindow: 60000 } });
 
-export function registerRoutes(app: FastifyInstance, db: PrismaClient, identity: Identity) {
+export function registerRoutes(
+  app: FastifyInstance,
+  db: PrismaClient,
+  identity: Identity,
+  storage: ClipStorage = privateVolume('recordings'),
+  limits?: Limits,
+) {
   const auth = app.withTypeProvider<TypeBoxTypeProvider>();
   auth.post(
     '/v1/auth/otp/request',
@@ -77,6 +86,7 @@ export function registerRoutes(app: FastifyInstance, db: PrismaClient, identity:
       if (req.body !== undefined && !req.routeOptions.schema?.body)
         throw failure(400, 'invalid_request');
     });
+    recordingRoutes(protectedApp, db, storage, limits);
     api.post(
       '/v1/auth/refresh',
       {

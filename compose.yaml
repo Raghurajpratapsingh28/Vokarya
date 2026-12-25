@@ -26,6 +26,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?run make setup}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?run make setup}
       PENDANT_COMPOSE_MIGRATOR: "1"
       MIGRATION_USER: ${MIGRATION_USER:-}
       MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:-}
@@ -40,6 +41,7 @@ services:
       dockerfile: api/Dockerfile
       target: production
     environment:
+      RECORDINGS_DIR: /recordings
       HOST: 0.0.0.0
       AUTH_SECRET: ${AUTH_SECRET:?run make setup}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
@@ -69,9 +71,15 @@ services:
       dockerfile: worker/Dockerfile
       target: production
     environment:
+      PGUSER: pendant_worker
+      PGPASSWORD: ${WORKER_DB_PASSWORD:?run make setup}
+      PGDATABASE: pendant
+      PGHOST: db
       WORKER_CONCURRENCY: "1"
       WHISPER_DEVICE: cpu
       OMP_NUM_THREADS: "1"
+    depends_on:
+      migrate: {condition: service_completed_successfully}
     networks: [private]
     volumes:
       - recordings:/recordings:ro

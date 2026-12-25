@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 # Ephemeral substitution values only. Never print rendered credentials.
+export WORKER_DB_PASSWORD="$(openssl rand -hex 32)"
 export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 export DATABASE_URL="postgresql://pendant_api:$(openssl rand -hex 32)@db:5432/pendant"
 export AUTH_SECRET="$(openssl rand -hex 32)"

@@ -4,9 +4,9 @@ Use the [OpenAPI 3.1 document](../contracts/openapi.json) and [TypeScript paths 
 
 ## Transport and errors
 
-The development base is `http://127.0.0.1:3000`. Use HTTPS in production. Send JSON only for operations with bodies. Additional fields, unrecognized query keys, stringified numeric inputs and supplied user IDs are rejected. The current body limit is 16 KiB. Successful responses are JSON. Request IDs are server-generated UUIDs in `X-Request-ID`. Responses disable caching.
+The development base is `http://127.0.0.1:3000`. Use HTTPS in production. Send JSON for metadata and raw bytes for recording chunks. Additional fields, unrecognized query keys, stringified numeric inputs and supplied user IDs are rejected. JSON bodies are limited to 16 KiB. Binary chunks are limited to 1 MiB. Successful responses are JSON. Request IDs are server-generated UUIDs in `X-Request-ID`. Responses disable caching.
 
-Errors use `{"error":"not_found"}` with a stable code. Invalid input or proof returns 400, missing/expired authorization or invalid OTP 401, denied origins or stale authentication 403, missing or inaccessible objects 404, binding conflicts 409, oversized bodies 413, unsupported content types 415, throttling 429 with `Retry-After`, unexpected failures 500 and unavailable mail/auth 503. For list endpoints use `?limit=20&cursor=<last UUID>`. The limit is 1–50. Results use `items` and nullable `nextCursor` ordered by ascending UUID. Treat the cursor as opaque. No client query can override the session owner.
+Errors use `{"error":"not_found"}` with a stable code. Invalid input or proof returns 400, missing/expired authorization or invalid OTP 401, denied origins or stale authentication 403, missing or inaccessible objects 404, binding conflicts 409, oversized bodies 413, unsupported content types 415, throttling 429 with `Retry-After`, unexpected failures 500 and unavailable mail/auth 503. For list endpoints use `?limit=20&cursor=<last UUID>`. The limit is 1–50. Results use `items` and nullable `nextCursor` ordered by ascending UUID except for the recording timeline. Treat the cursor as opaque. No client query can override the session owner.
 
 ## Existing health contract
 
@@ -15,7 +15,7 @@ Errors use `{"error":"not_found"}` with a stable code. Invalid input or proof re
 | `/health/live` | 200 `{"status":"ok"}` | Process unavailable |
 | `/health/ready` | 200 `{"status":"ready"}` | 503 `{"status":"unavailable"}` |
 
-The readiness check verifies access to migrated job, identity and binding columns. Only liveness crosses Caddy among the two probes. Neither checks SMTP, inference or physical hardware.
+The readiness check verifies access to migrated job, recording, identity and binding columns and checks filesystem capacity access. Only liveness crosses Caddy among the two probes. Neither checks SMTP, inference or physical hardware.
 
 ## Sign-up and sessions
 
@@ -56,4 +56,62 @@ The administrator provisions a UUID and a unique 32-byte Ed25519 public key in `
 | POST `/v1/devices/{id}/revoke` | Disable the binding and reserve the hardware |
 | DELETE `/v1/devices/{id}` | Release a paired or revoked device, hide it from the active API |
 
-Report fields are `batteryPercent`, `freeBytes`, `firmwareVersion`, `reportedConnection`, `reportedRecording` and `lastSyncAt`. Missing reports are null. `lastSeenAt` is server receipt time. The server authenticates the reporting account. It cannot independently observe the microphone, BLE link, consent or physical state. Pairing does not start capture. Remaining PRD routes such as recordings, journals and tasks are unimplemented.
+Report fields are `batteryPercent`, `freeBytes`, `firmwareVersion`, `reportedConnection`, `reportedRecording` and `lastSyncAt`. Missing reports are null. `lastSeenAt` is server receipt time. The server authenticates the reporting account. It cannot independently observe the microphone, BLE link, consent or physical state. Pairing does not start capture. Journals and task handlers are planned.
+
+## Recordings
+
+Keep each clip in the phone’s encrypted queue until a **200 stored** response from initiation or finalization confirms the matching clip and SHA-256. A list entry, 202 response or completed network transfer alone is insufficient. Use the same authenticated account, active device binding and stable metadata on every attempt. Enable `recordingAcknowledged` through settings after the user acknowledges recording. This setting records a preference. The product must still obtain physical consent.
+
+On the hourly sync or manual sync, submit each clip separately. Start with one concurrent clip per phone. Resume interrupted transfers after reconnecting, including older clips. Respect the shared limit of 120 requests per minute per IP and `Retry-After`. Keep a per-clip retry counter with exponential backoff and jitter. A batch can make progress even if one clip needs intervention.
+
+### 1. Reserve or resume
+
+POST `/v1/recordings` with the following JSON fields. All are required. Omit filenames and owner identifiers.
+
+| Field | Meaning |
+|---|---|
+| `deviceId` | UUID of the paired binding returned by the API |
+| `clipId` | Stable UUID from the clip producer, unique per binding |
+| `sessionId` | Stable capture-session UUID shared by related clips, independent of the bearer session |
+| `sequence` | Zero-based nonnegative safe integer, gaps and delayed arrival allowed |
+| `captureStartAt` | UTC ISO timestamp ending in Z with up to three fractional digits, Unix epoch through server time plus five minutes |
+| `captureTimezone` | IANA zone at capture, such as Asia/Kolkata, or UTC. The server derives the local calendar day from this zone |
+| `durationMs` | 1,000–300,000 whole milliseconds. Target 1–5 minutes and allow short final clips |
+| `codec` | `pcm_s16le` or `mulaw` in the exact WAV layouts below |
+| `sizeBytes` | Entire file length including the header |
+| `sha256` | Lowercase 64-character hexadecimal SHA-256 over the entire file |
+
+Both formats use little-endian RIFF/WAVE, one channel and 16,000 samples per second. Use standard format and data chunk sizes with no extra metadata, padding, compression wrappers or trailing bytes.
+
+| Codec | Layout | Required bytes | Five-minute maximum |
+|---|---|---|---|
+| `pcm_s16le` | PCM tag 1, 16-byte fmt, 16 bits, block 2, 32,000 bytes/s, data at byte 44 | 44 + 32 × durationMs | 9,600,044 |
+| `mulaw` | μ-law tag 7, 18-byte fmt, zero extension length, 8 bits, block 1, 16,000 bytes/s, 4-byte fact sample count, data at byte 58 | 58 + 16 × durationMs | 4,800,058 |
+
+A 202 returns `id`, `uploadedBytes` and `ingestion=uploading`. Resume at exactly that byte offset. A repeat of a committed clip returns 200 after a new integrity and job check. A repeated identity with a different digest, length, session, sequence, capture time, zone, codec or duration returns 409 `clip_conflict`. Never silently issue a fresh ID for a conflict. Deleted identifiers stay reserved.
+
+### 2. Transfer bytes
+
+PUT `/v1/recordings/{id}/bytes?offset=0` with `Content-Type: application/octet-stream`, accurate `Content-Length` and the raw byte slice. Omit Content-Encoding. Send 65,536–1,048,576 bytes per request, or a smaller final slice of at least one byte. Choose slices that fit the 15-second request timeout. The server buffers at most four active chunks per process, syncs the file before advancing the database offset and replies 202 with `id` and `uploadedBytes`. A fully repeated range must match on disk. Gaps and overlapping new bytes return 409. Repeat step 1 after a lost response to recover the authoritative offset.
+
+### 3. Finalize and monitor
+
+POST `/v1/recordings/{id}/finalize` with no body. Expect 200 after file verification, atomic rename, directory sync and database commit. An interrupted response is safe to retry. A temporary file can expire after 24 hours of inactivity. Repeat step 1 with identical metadata to restart an expired upload. A successful finalization reports `ingestion=stored`, initially `transcription=queued` and `aiProcessing=not_requested`. Phase 4 will supply the transcription handler.
+
+| Operation | Result |
+|---|---|
+| GET `/v1/recordings` | Metadata, descending capture time then UUID. Use the last ID as cursor. Restart pagination after deleting the cursor or syncing older clips |
+| GET `/v1/recordings/{id}` or `/v1/recordings/{id}/status` | Same owner-only detail including original metadata, server ID, localDate, uploadedBytes, createdAt, revision, three states, attempts, nextRunAt and errorCode. Stored detail verifies file and job |
+| POST `/v1/recordings/{id}/retry` | One manual retry cycle for a terminal failed transcription after ownership, settings and integrity checks. Other states return 409 |
+| DELETE `/v1/recordings/{id}` | 200 with ok=true. Hide the row, fence active processing and schedule file cleanup. Subsequent reads return 404 |
+
+Visible ingestion states are uploading, expired and stored. Transcription starts at not_queued. AI starts at not_requested. Further job states follow [the queue contract](../contracts/jobs.json). Revisions track recording changes. Poll the job state independently.
+
+| Response | Client action |
+|---|---|
+| 400 malformed metadata or invalid chunk, 413 oversized, 415 unsupported media | Correct the request or encoder. A malformed WAV resets the upload offset |
+| 401 session expired, 403 acknowledgment missing, 404 missing or inaccessible resource | Refresh authentication, confirm settings or check device binding |
+| 409 offset_conflict, chunk_conflict or upload_incomplete | Reopen with original metadata, compare progress and resume |
+| 422 hash_mismatch or length_mismatch | Verify the local source. Finalization resets rejected partials to zero |
+| 429 rate_limited, upload_quota or recording_quota | Back off, finish open transfers or resolve capacity before retrying |
+| 503 upload_busy, disk_pressure, recording_integrity or unavailable storage/database | Retain the source. Retry transient failures and escalate persistent integrity failures to the operator |

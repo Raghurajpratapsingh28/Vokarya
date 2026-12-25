@@ -134,6 +134,16 @@ export function accountStore(db: PrismaClient) {
             revision: { increment: 1 },
           },
         });
+        await tx.recordings.updateMany({
+          where: { user_id, capture_session_id: { not: null }, deleted_at: null },
+          data: {
+            status: 'deleted',
+            deleted_at: now,
+            touched_at: now,
+            ai_status: 'cancelled',
+            revision: { increment: 1 },
+          },
+        });
         await tx.export_requests.updateMany({
           where: { user_id, status: { in: ['ready', 'pending', 'running'] } },
           data: { status: 'cancelled', updated_at: now, revision: { increment: 1 } },

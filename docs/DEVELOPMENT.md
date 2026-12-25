@@ -13,7 +13,7 @@ make start
 make smoke
 ```
 
-`make setup` generates an ignored local env file if absent, adds missing `AUTH_SECRET` and derives a missing `DATABASE_URL` from a legacy local `API_DB_PASSWORD`, runs locked npm installation with lifecycle scripts disabled and generates Prisma Client. Install the native PostgreSQL tools listed in [testing](TESTING.md) for integration and model introspection. The harness creates its own database. No running PostgreSQL service is needed. Python runtime uses only the standard library. Both Dockerfiles have development and production targets. The API dev target watches TypeScript. Restart the worker after changing its mounted file. Rebuild on contract or dependency changes.
+`make setup` generates an ignored local env file if absent, adds missing `AUTH_SECRET` and `WORKER_DB_PASSWORD` and derives a missing `DATABASE_URL` from a legacy local `API_DB_PASSWORD`, runs locked npm installation with lifecycle scripts disabled and generates Prisma Client. Install the native PostgreSQL tools listed in [testing](TESTING.md) for integration and model introspection. The harness creates its own database. No running PostgreSQL service is needed. Install the pinned Psycopg binary distribution from the development requirements. Make prefers the local virtual environment when present. Both Dockerfiles have development and production targets. The API dev target watches TypeScript. Restart the worker after changing its mounted file. Rebuild on contract or dependency changes.
 
 | Command | Scope |
 |---|---|
@@ -24,7 +24,8 @@ make smoke
 | `make start` / `make status` / `make stop` | Local Compose lifecycle, no volume deletion |
 | `make models` | Introspect the disposable migrated database into Prisma and generate the client |
 | `make contracts` | Regenerate OpenAPI and TypeScript declarations |
-| `make integration` | Test clean and legacy migrations, Prisma drift, auth and owner isolation |
+| `make integration` | Test clean and legacy migrations, Prisma drift, auth, isolation, recordings and worker concurrency |
+| `make smoke-recording` | Exercise authenticated uploads and durable enqueue with temporary local storage and PostgreSQL |
 | `make seed` | Insert two synthetic local accounts into the development Compose database without sessions |
 | `make migrate` | Apply ordered migrations, also run on startup |
 | `make smoke` | Loopback HTTP assertions |
@@ -42,7 +43,7 @@ DATABASE_URL=postgresql://USER:ENCODED_PASSWORD@HOST:5432/DATABASE?schema=public
 - **Docker Compose** creates a private database named `pendant`. Keep the generated URL with user `pendant_api` and host `db`. Only containers resolve this hostname. The one-shot migrator uses `POSTGRES_PASSWORD` to connect as `postgres` to that same database. The API receives the limited URL. Use `make start` for startup and `make migrate` to reapply pending SQL. Compose binds the API to host loopback on `API_PORT` (default 3000). Seed, backup and restore commands target this bundled database.
 - **Native or hosted PostgreSQL** uses a host accessible from your machine. Install `psql`. Check the target before running `make migrate` (also `npm run migrate`). If the URL login can manage roles, schema and grants, the URL alone is sufficient for migrations. For a restricted runtime login, set `MIGRATION_USER` and `MIGRATION_PASSWORD` for the same target, or inject them into the migration process. Supply both in the environment if overriding the URL there. See [migration safety](DATABASE.md#migration-safety) for required privileges. Run `make build` then `npm start`. The API uses `AUTH_SECRET` from setup and listens on `127.0.0.1:3000` by default (`HOST`, `PORT`). Use a limited runtime login in production.
 
-Run `python3 worker/worker.py` for the idle process. The test mail adapter is injected only by the integration harness. Sign-in through the HTTP server needs a configured SMTP relay. Without it the API returns 503 for OTP requests. To work locally without a relay, use the synthetic test flows in `api/integration/security.test.ts`. Never expose the mailbox over HTTP.
+Native storage defaults to the ignored `recordings/` under the project root. Set `RECORDINGS_DIR` for a dedicated private volume. A native worker accepts standard libpq PG settings for a dedicated queue login. Supply PGHOST to enable recovery when running `python3 worker/worker.py`. With no PGHOST it waits for shutdown. The test mail adapter is injected only by the integration harness. Sign-in through the HTTP server needs a configured SMTP relay. Without it the API returns 503 for OTP requests. To work locally without a relay, use the synthetic test flows in `api/integration/security.test.ts`. Never expose the mailbox over HTTP.
 
 ## Graphify navigation and regeneration
 

@@ -8,6 +8,7 @@
 | 002_identity | Accounts, sessions, verification hashes, mail limits, settings, device identity, bindings and privacy requests |
 | 003_memory | Recording metadata, transcripts, conversation evidence, AI results, journals, tasks, reminders and job reference checks |
 | 004_binding_epoch | Transfer invalidation and session creation guard for pending deletion |
+| 005_ingestion | Reservations, capture sessions, file cleanup, AI state, leases, queue functions, consent cancellation and grants |
 
 ## Implemented ERD
 
@@ -39,6 +40,28 @@ erDiagram
   users ||--o{ jobs : scopes
   recordings o|--o{ jobs : transcribe
   conversations o|--o{ jobs : extract
+  recordings {
+    uuid id PK
+    uuid device_id FK
+    text clip_id
+    uuid capture_session_id
+    date local_date
+    bigint uploaded_bytes
+    text status
+    text ai_status
+    timestamptz purged_at
+  }
+  jobs {
+    uuid id PK
+    uuid user_id FK
+    text type
+    text status
+    int attempts
+    int manual_retries
+    timestamptz next_run_at
+    uuid lease_token
+    timestamptz lease_until
+  }
   schema_migrations {
     text version PK
     text checksum
@@ -71,24 +94,29 @@ The `psql` client executes ordered `NNN_description.sql` files in one transactio
 
 A database containing 001 jobs may lack any real owner or recording. Migration 003 preserves these rows without inventing identities. The three job FKs are validated immediately on clean installs. On nonempty upgrades they use `NOT VALID` to check new references while preserving legacy rows. Before enabling a consumer, reconcile every legacy target and owner against authoritative records under operator review. Then run `ALTER TABLE jobs VALIDATE CONSTRAINT jobs_owner` and repeat for `jobs_recording` and `jobs_conversation`. Block consumers until all three validate. The generated target columns route transcription jobs to recordings and extraction jobs to conversations. Never assign them in a Prisma create/update.
 
-The runtime role has six connections maximum. Each API process pools three. Runtime can manage auth records, settings, device bindings, challenges and request tracking. It can read hardware public keys and job IDs. There are no runtime content grants, DDL privileges, hardware registration or ledger writes. Scoped repository transactions lock the owner and recheck live sessions. SQL foreign keys protect relationships. The runtime role itself spans users, so application predicates remain essential.
+The runtime role has six connections maximum. Each API process pools three. Runtime can manage auth records, settings, device bindings, challenges and request tracking. It can read hardware keys, manage recording reservations and enqueue, cancel or retry jobs. The API role spans owners, so transactions lock the authenticated owner and recheck session ownership. The separate worker role has three connection slots and executes four queue functions with a restricted search path. The migration owner controls DDL and grants. The runner enables the worker login with its own password for Compose. Native installations can grant `pendant_worker` membership to a dedicated login. Migration 005 preserves historical rows without capture sessions. The recording API serves protocol v1 rows only.
 
 ## Job state machine
 
-The schema enforces identity `(user_id,type,idempotency_key)`, attempt bounds and a lease exactly while running. Consumers and transitions remain planned.
+The schema enforces identity `(user_id,type,idempotency_key)`, attempt bounds and a lease exactly while running. The shared [JSON Schema](../contracts/jobs.json) records the job types, states, permitted transitions and policy used by TypeScript, Python and the PostgreSQL integration checks.
 
 ```mermaid
 stateDiagram-v2
   [*] --> queued
   queued --> running: Lease and increment attempts
   running --> succeeded: Commit result
-  running --> queued: Transient failure below cap
+  running --> queued: Transient failure or expired lease below cap
   running --> failed: Permanent failure or exhausted attempts
   queued --> cancelled: Delete or withdraw consent
   running --> cancelled: Invalidate lease
-  failed --> queued: Explicit authorized retry
+  failed --> queued: One owner retry cycle
+  failed --> cancelled: Deletion or withdrawal
   cancelled --> [*]
   succeeded --> [*]
 ```
 
-Claim due work in a short `FOR UPDATE SKIP LOCKED` transaction. Fence completions with attempt and lease, persist results atomically, bound admission and retries, and keep only non-sensitive error codes.
+The API inserts a transcribe job with key `transcribe:v1:<recording UUID>` inside the finalization transaction. `next_run_at` is the earliest eligible time, defaulting to now. Future extract jobs target a ready conversation and require external AI opt-in. The worker claims only registered types and checks account, consent and target eligibility. Production currently runs recovery with an empty handler registry.
+
+`claim_job` locks one due row with `FOR UPDATE SKIP LOCKED`, increments the attempt and creates a new UUID lease token for 60 seconds. `heartbeat_job` renews every 20 seconds while a handler runs. `finish_job` checks the current token and database deadline before accepting the transition. The Python wrapper commits the result writer in that same transaction. An exception rolls back completion. A stale lease loses its right to write. Effects outside this transaction must be idempotent.
+
+`recover_jobs` locks up to 50 expired rows per pass. Timeout or transient failure reschedules at 5, 10 and 20 seconds. The fourth attempt or permanent failure goes to failed. A single manual retry resets the cycle. Cancellation clears the token and lease immediately. The worker accepts SIGTERM, stops polling and signals an active handler to exit. Phase 4 handlers must observe cancellation. An abrupt exit relies on lease recovery.

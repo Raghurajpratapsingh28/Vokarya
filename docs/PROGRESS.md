@@ -1,6 +1,27 @@
-# AI Pendant backend · Database, identity and security foundation
+# AI Pendant backend · Phase 3
 
-## Shared database URL · 25 December 2026
+## Recording ingestion and durable jobs · 25 December 2026
+
+The API supports authenticated resumable uploads and delayed sync on the private recording volume. See [mobile contract](API.md#recordings), [ingestion sequence](ARCHITECTURE.md#ingestion-sequence) and [queue states](DATABASE.md#job-state-machine). The production worker recovers expired leases. Its handler registry is empty until Phase 4, so uploaded clips remain queued. No transcription or external AI processing runs.
+
+- Added `api/src/recordings/{routes,service,volume,maintenance}.ts`. Updated `api/src/{app,routes,server,db/client,account/repository}.ts` for protected routes, cancellation, storage readiness, reconciliation, shutdown and metrics. Added `contracts/jobs.json`, updated TypeBox schemas, OpenAPI, client declarations and `scripts/contracts.mjs`.
+- Added `db/migrations/005_ingestion.sql`, updated `db/migrate.sh`, `scripts/migrate.ts`, `db/test.sql` and regenerated `prisma/schema.prisma`. Added `worker/jobs.py` and updated the worker entry point, pinned requirements and Dockerfile. Updated Compose, setup, container exclusions, env examples, `.gitignore`, Makefile and Compose check script. Local setup appended the worker credential to the ignored root env file.
+- Added `api/integration/recordings.ts` and `worker/tests/queue_postgres.py`. Updated the test harness, security and lifecycle tests. Updated README, PRD reference, API, architecture, database, deployment, development, security and testing guides, ADRs 003–005, health, startup, failure and troubleshooting runbooks and Graphify allowlist.
+
+### Verification
+
+- `make models`, `make contracts` and `make check` passed. Reviewed all 23 Prisma models and the ingestion and queue column changes. Formatting, lint, shell syntax, TypeScript, 7 Node and 2 Python unit tests, builds, both Compose configurations, Prisma validation and generated contract checks passed.
+- `make smoke-recording` passed 9/9 tests and `make integration` passed 19/19 Node integration tests including the focused recording checks. The disposable PostgreSQL 14.17 cluster passed clean and repeated migrations, grants, seed, constraint, populated legacy upgrade, checksum rejection and Prisma diff. The Python concurrency suite passed racing claims, stale-token fencing, heartbeat, scheduled retries, backoff, exhaustion, reconnection, rollback, shutdown and withdrawal. An initial combined run exposed a duplicate synthetic hardware key, corrected before rerunning.
+- Loopback HTTP tests covered an aborted request, duplicates and conflicting chunks, a five-minute compressed clip, concurrent finalization, owner checks, capture day boundaries, bad files, quotas and pressure. Fault tests included failure after sync, a real database privilege failure after rename, recovery with a fresh adapter, stale cleanup and rejection of corrupt or missing files.
+- Docker Desktop development startup, smoke and status passed on the local private PostgreSQL 17.10 stack. API and database were healthy, the worker reported queue_ready and aggregate metrics were visible. An independent Compose drill passed two repeat migrations, liveness 200 and readiness 503 during a database outage, recovery to 200, backup and isolated restore with five migration entries, restored SQL checks and production API and worker image builds. The drill stack was stopped. The development stack remains running on loopback.
+- Final rerun of `make models`, `make check`, `make integration`, `make start`, `make smoke` and `make status` exited zero. Verified the 30 OpenAPI operations include all eight protected recording routes and a binary chunk request body. Local document links and `git diff --check` passed.
+- Graphify regenerated `graphify-out/GRAPH_REPORT.md`, `graph.json` and offline `graph.html` from 29 supported source files and 25 documents. Verified 389 nodes, 931 edges, 11 communities, relative paths, endpoint coverage, local credential exclusions, offline script syntax and queries for readiness, recording ingestion and job leases. The extractor represents Python’s built-in Exception without a file path. SQL, Prisma and JSON contracts are referenced through the supported code and docs. Agent token usage was unavailable. Browser interaction was untested.
+
+### Remaining work
+
+The current canonical mono WAV layouts require firmware confirmation. Validate physical consent workflows, encrypted storage and paired backups, hardware uploads, Caddy TLS and throughput on the Oracle ARM64 host. Crash tests reproduce failure windows with interrupted HTTP, injected errors and database rollback. Power-loss durability on the target disk remains unmeasured. Full account erasure, post-processing retention, exports and derived-content invalidation are pending. Next register a real CPU Faster Whisper handler with fenced transcript and segment writes. Benchmark multilingual performance before enabling extraction. No remote deployment or provider calls.
+
+## Shared database URL (historical) · 25 December 2026
 
 The backend, Prisma CLI and migration command now use `DATABASE_URL` from the ignored root `.env` or the process environment. The generated local URL points to the private Compose service. Setup appended a missing URL using the existing local credentials and preserved the mode-0600 file. See [connection setup](DEVELOPMENT.md#database-connection).
 

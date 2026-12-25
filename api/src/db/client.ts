@@ -3,7 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import type { PoolConfig } from 'pg';
 
 export async function readiness(db: PrismaClient) {
-  await db.$queryRaw`SELECT j.id, u.id, h.binding_epoch FROM jobs j, users u, hardware_keys h LIMIT 0`;
+  await db.$queryRaw`SELECT j.id, u.id, h.binding_epoch, j.lease_token, r.uploaded_bytes FROM jobs j, users u, hardware_keys h, recordings r LIMIT 0`;
 }
 
 export function database(config: PoolConfig) {

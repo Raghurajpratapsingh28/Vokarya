@@ -4,7 +4,8 @@ RUN mkdir /recordings && chown 1000:10001 /recordings && chmod 2750 /recordings
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY worker/requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
-COPY worker/worker.py .
+COPY contracts/jobs.json contracts/jobs.json
+COPY worker/worker.py worker/jobs.py ./
 USER 10001:10001
 CMD ["python", "worker.py"]
 

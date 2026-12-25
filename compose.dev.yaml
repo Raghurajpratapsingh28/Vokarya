@@ -13,5 +13,7 @@ services:
       target: development
     volumes:
       - ./worker/worker.py:/app/worker.py:ro
+      - ./worker/jobs.py:/app/jobs.py:ro
+      - ./contracts/jobs.json:/app/contracts/jobs.json:ro
 networks:
   dev:

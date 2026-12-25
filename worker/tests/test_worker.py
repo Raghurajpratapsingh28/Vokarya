@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import unittest
@@ -16,7 +17,10 @@ class WorkerTest(unittest.TestCase):
     def test_terminate(self):
         path = Path(__file__).resolve().parents[1] / "worker.py"
         with subprocess.Popen(
-            [sys.executable, str(path)], stdout=subprocess.PIPE, text=True
+            [sys.executable, str(path)],
+            stdout=subprocess.PIPE,
+            text=True,
+            env={k: v for k, v in os.environ.items() if not k.startswith("PG")},
         ) as proc:
             try:
                 self.assertIn("worker_idle", proc.stdout.readline())

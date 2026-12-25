@@ -21,6 +21,7 @@ secrets/
 *.webm
 *.aac
 recordings/
+!api/src/recordings/
 transcripts/
 backups/
 data/

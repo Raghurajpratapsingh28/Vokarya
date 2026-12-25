@@ -1,9 +1,9 @@
-.PHONY: help setup format format-check lint typecheck test build check compose-check start stop status migrate seed backup restore smoke deploy
-RUFF ?= ruff
-PYTHON ?= python3
+.PHONY: help setup format format-check lint typecheck test build check compose-check start stop status migrate seed backup restore smoke smoke-recording deploy
+RUFF ?= $(if $(wildcard .venv/bin/ruff),$(CURDIR)/.venv/bin/ruff,ruff)
+PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
 help:
-	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | status | stop | backup | restore FILE=... | deploy (preflight only)'
+	@echo 'setup | format | check | start | seed | integration | models | contracts | migrate | smoke | smoke-recording | status | stop | backup | restore FILE=... | deploy (preflight only)'
 setup:
 	node scripts/setup.mjs
 	npm ci --ignore-scripts --no-fund --no-audit
@@ -44,6 +44,8 @@ migrate:
 	npm run migrate
 start stop status seed backup restore:
 	sh scripts/dev.sh $@
+smoke-recording:
+	$(PYTHON) scripts/integration.py --smoke-recording
 smoke:
 	node --env-file-if-exists=.env scripts/smoke.mjs
 deploy:
